@@ -3,9 +3,11 @@
   "installCommand": "npm install",
   "framework": "nextjs",
   "build": {
-    "ignore": [
-      "prisma/seed.ts",
-      "prisma/config.ts"
+    "exclude": [
+      "prisma",
+      "tests",
+      "playwright.config.ts",
+      "vitest.config.ts"
     ]
   }
 }
