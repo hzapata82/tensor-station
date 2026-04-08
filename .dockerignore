@@ -1,0 +1,60 @@
+# Dependencies
+node_modules
+npm-debug.log
+yarn-error.log
+
+# Next.js
+.next
+out
+.next-env.d.ts
+
+# Build outputs
+dist
+build
+
+# Testing
+coverage
+
+# Misc
+.DS_Store
+*.pem
+.env*.local
+.vercel
+*.tsbuildinfo
+
+# Debug
+npm-debug.log*
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# Docs
+*.md
+!README.md
+
+# Prisma
+prisma/migrations
+
+# Temp directories to exclude
+temp_skills_v2/
+docs/
+task-breakdown-skill-workspace/
+.gemini/
+.opencode/
