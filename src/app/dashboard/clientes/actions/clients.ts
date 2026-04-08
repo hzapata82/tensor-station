@@ -60,12 +60,25 @@ export async function createClient(
     notesType?: string;
   }
 ) {
+  if (data.email) {
+    const existingClient = await prisma.client.findFirst({
+      where: {
+        businessId,
+        email: data.email.toLowerCase(),
+      },
+    });
+
+    if (existingClient) {
+      throw new Error("Ya existe un cliente con este correo electrónico");
+    }
+  }
+
   const client = await prisma.client.create({
     data: {
       businessId,
       firstName: data.firstName,
       lastName: data.lastName,
-      email: data.email || null,
+      email: data.email ? data.email.toLowerCase() : null,
       phone: data.phone || null,
       birthDate: data.birthDate || null,
       notes: data.notes || null,

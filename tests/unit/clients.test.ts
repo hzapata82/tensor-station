@@ -19,6 +19,7 @@ vi.mock('@/lib/db', () => ({
     client: {
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -62,6 +63,7 @@ describe('Módulo de Clientes - Tests Unitarios', () => {
         updatedAt: new Date(),
       };
 
+      (prisma.client.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
       (prisma.client.create as ReturnType<typeof vi.fn>).mockResolvedValue(mockClient);
 
       const result = await createClient(businessId, {
@@ -102,6 +104,7 @@ describe('Módulo de Clientes - Tests Unitarios', () => {
         updatedAt: new Date(),
       };
 
+      (prisma.client.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
       (prisma.client.create as ReturnType<typeof vi.fn>).mockResolvedValue(mockClient);
 
       const result = await createClient(businessId, {
@@ -125,6 +128,7 @@ describe('Módulo de Clientes - Tests Unitarios', () => {
         updatedAt: new Date(),
       };
 
+      (prisma.client.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
       (prisma.client.create as ReturnType<typeof vi.fn>).mockResolvedValue(mockClient);
 
       const result = await createClient(businessId, {

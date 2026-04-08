@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
+import { revalidatePath } from "next/cache";
 
 interface TimeSlot {
   date: string;
@@ -169,4 +170,85 @@ export async function getWeeklyAvailability(
   }
   
   return weekAvailability;
+}
+
+export async function createBooking(
+  businessId: string,
+  data: {
+    serviceId: string;
+    clientId?: string;
+    startTime: Date;
+    endTime: Date;
+    notes?: string;
+  }
+) {
+  const service = await prisma.service.findUnique({
+    where: { id: data.serviceId },
+  });
+
+  if (!service) {
+    throw new Error("Servicio no encontrado");
+  }
+
+  const conflictingBookings = await prisma.booking.findMany({
+    where: {
+      businessId,
+      status: { in: ["PENDING", "CONFIRMED", "IN_PROGRESS"] },
+      OR: [
+        { startTime: { lte: data.startTime }, endTime: { gt: data.startTime } },
+        { startTime: { lt: data.endTime }, endTime: { gte: data.endTime } },
+        { startTime: { gte: data.startTime }, endTime: { lte: data.endTime } },
+      ],
+    },
+  });
+
+  if (conflictingBookings.length > 0) {
+    throw new Error("El horario seleccionado ya no está disponible");
+  }
+
+  const booking = await prisma.booking.create({
+    data: {
+      businessId,
+      clientId: data.clientId || null,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      status: "PENDING",
+      notes: data.notes || null,
+    },
+  });
+
+  await prisma.bookingService.create({
+    data: {
+      bookingId: booking.id,
+      serviceId: data.serviceId,
+      price: service.price,
+      status: "PENDING",
+    },
+  });
+
+  revalidatePath("/dashboard/agenda");
+  return booking;
+}
+
+export async function updateBookingStatus(
+  bookingId: string,
+  status: "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "NO_SHOW"
+) {
+  const booking = await prisma.booking.update({
+    where: { id: bookingId },
+    data: { status },
+  });
+
+  revalidatePath("/dashboard/agenda");
+  return booking;
+}
+
+export async function cancelBooking(bookingId: string) {
+  const booking = await prisma.booking.update({
+    where: { id: bookingId },
+    data: { status: "CANCELLED" },
+  });
+
+  revalidatePath("/dashboard/agenda");
+  return booking;
 }

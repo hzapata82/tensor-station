@@ -178,7 +178,7 @@ Error: page.goto: net::ERR_EMPTY_RESPONSE at http://localhost:3002/dashboard/fin
 | **Módulo** | Tests E2E (finanzas.spec.ts) |
 | **Severidad** | Baja |
 | **Tipo** | Test Code Issue |
-| **Estado** | ✅ En revisión |
+| **Estado** | ✅ Corregido |
 
 **Descripción:**
 El test TC-017 falla porque no se usa correctamente el await en la función count() del locator.
@@ -190,6 +190,88 @@ Error: received value must be a number or bigint. Received has type: object. Rec
 
 **Solución:**
 Cambiar `page.locator(...).count()` a `await page.locator(...).count()`
+
+---
+
+### BUG-006: No existen funciones de Server Actions para gestión de bookings
+
+| Campo | Detalle |
+|-------|---------|
+| **ID** | BUG-006 |
+| **Módulo** | Agenda (actions/availability.ts) |
+| **Severidad** | Alta |
+| **Tipo** | Missing Feature |
+| **Estado** | ⏳ Pendiente |
+
+**Descripción:**
+El módulo de agenda tiene las funciones para calcular disponibilidad (`getAvailableSlots`, `getWeeklyAvailability`) pero NO tiene funciones para:
+- Crear una reserva (createBooking)
+- Actualizar el status de una reserva (updateBookingStatus)
+- Cancelar una reserva (cancelBooking)
+
+**Tests afectados:**
+- TC-031: Crear reserva (booking) con servicio seleccionado
+- TC-032: Asignar cliente a reserva
+- TC-033: Cambiar status de reserva (PENDING → CONFIRMED → COMPLETED)
+- TC-034: Cancelar reserva
+
+**Código relevante:**
+En `src/app/dashboard/agenda/actions/availability.ts` solo existen funciones de lectura:
+- `getBusinessHours`
+- `getServiceDuration`
+- `getExistingBookings`
+- `getAvailableSlots`
+- `getWeeklyAvailability`
+
+**Solución sugerida:**
+Crear nuevas Server Actions en `availability.ts`:
+```typescript
+export async function createBooking(businessId: string, data: {...}) {...}
+export async function updateBookingStatus(bookingId: string, status: BookingStatus) {...}
+export async function cancelBooking(bookingId: string) {...}
+```
+
+---
+
+### BUG-007: No existe integración con Notification para confirmar reservas
+
+| Campo | Detalle |
+|-------|---------|
+| **ID** | BUG-007 |
+| **Módulo** | Reservas Públicas |
+| **Severidad** | Media |
+| **Tipo** | Missing Feature |
+| **Estado** | ⏳ Pendiente |
+
+**Descripción:**
+Al crear una reserva pública, no se envía confirmación al cliente. La función `createBooking` en `booking.ts` no integra con el sistema de notificaciones.
+
+**Tests afectados:**
+- TC-039: Enviar confirmación de reserva
+
+**Código relevante:**
+```typescript
+// src/app/[businessSlug]/reserva/actions/booking.ts
+export async function createBooking(...) {
+  // ... crea el booking
+  // Falta: enviar notificación por email/whatsapp
+  return booking;
+}
+```
+
+**Solución sugerida:**
+Integrar con el modelo Notification existente:
+```typescript
+await prisma.notification.create({
+  data: {
+    bookingId: booking.id,
+    userId: ..., // cliente
+    channel: 'EMAIL',
+    type: 'BOOKING_CONFIRMATION',
+    // ...
+  }
+});
+```
 
 ---
 
