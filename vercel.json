@@ -4,6 +4,5 @@
   "framework": "nextjs",
   "github": {
     "autoJobCancelation": false
-  },
-  "ignore": ["prisma"]
+  }
 }
