@@ -7,8 +7,6 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "2mb",
     },
   },
-  transpilePackages: ["@prisma/client", "@prisma/adapter-pg"],
-  ignoreBuildErrors: ["./prisma/seed.ts"],
 };
 
 export default nextConfig;
