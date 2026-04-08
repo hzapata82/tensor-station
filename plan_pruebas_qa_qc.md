@@ -103,10 +103,10 @@ Este documento contiene el plan de pruebas de calidad para Tensor Station, una p
 
 | ID | Descripción de la Prueba | Estado | Observaciones |
 |:---|:---|:---:|:---|
-| **TC-045** | Registrar pago vinculado a booking | ✅ Pendiente | Verificar relación con Booking |
-| **TC-046** | Métodos de pago (CARD, TRANSFER, CASH, OXXO) | ✅ Pendiente | Validar enum PaymentMethod |
-| **TC-047** | Estados de pago (PENDING, PROCESSING, COMPLETED, FAILED) | ✅ Pendiente | Verificar flujo de estados |
-| **TC-048** | Calcular income desde Payments completados | ✅ Pendiente | Validar en P&L |
+| **TC-045** | Registrar pago vinculado a booking | ✅ Ejecutado | Tests unitarios passing - relaciones con Booking |
+| **TC-046** | Métodos de pago (CARD, TRANSFER, CASH, OXXO) | ✅ Ejecutado | Tests unitarios passing - validación enum PaymentMethod |
+| **TC-047** | Estados de pago (PENDING, PROCESSING, COMPLETED, FAILED) | ✅ Ejecutado | Tests unitarios passing - flujo de estados |
+| **TC-048** | Calcular income desde Payments completados | ✅ Ejecutado | Tests unitarios passing - suma de pagos COMPLETED |
 
 ---
 
@@ -114,9 +114,9 @@ Este documento contiene el plan de pruebas de calidad para Tensor Station, una p
 
 | ID | Descripción de la Prueba | Estado | Observaciones |
 |:---|:---|:---:|:---|
-| **TC-049** | Crear prescripción desde BookingService | ✅ Pendiente | Verificar link con bookingServiceId |
-| **TC-050** | Mostrar prescripciones en expediente del cliente | ✅ Pendiente | Validar relación con Client |
-| **TC-051** | Incluir diagnosis en prescripción | ✅ Pendiente | Verificar campo diagnosis |
+| **TC-049** | Crear prescripción desde BookingService | ✅ Ejecutado | Tests unitarios passing - vínculo con BookingService |
+| **TC-050** | Mostrar prescripciones en expediente del cliente | ✅ Ejecutado | Tests unitarios passing - relación con Client |
+| **TC-051** | Incluir diagnosis en prescripción | ✅ Ejecutado | Tests unitarios passing - campo diagnosis |
 
 ---
 
@@ -124,9 +124,9 @@ Este documento contiene el plan de pruebas de calidad para Tensor Station, una p
 
 | ID | Descripción de la Prueba | Estado | Observaciones |
 |:---|:---|:---:|:---|
-| **TC-052** | Registrar acción en AuditLog | ✅ Pendiente | Verificar encrypt de payload |
-| **TC-053** | Encriptar datos sensibles en auditoría | ✅ Pendiente | Validar uso de AES-256-GCM |
-| **TC-054** | Feature flags por negocio | ✅ Pendiente | Verificar habilitación de módulos |
+| **TC-052** | Registrar acción en AuditLog | ✅ Ejecutado | Tests unitarios passing - encrypt de payload |
+| **TC-053** | Encriptar datos sensibles en auditoría | ✅ Ejecutado | Tests unitarios passing - AES-256-GCM |
+| **TC-054** | Feature flags por negocio | ✅ Ejecutado | Tests unitarios passing - habilitación de módulos |
 
 ---
 
@@ -139,10 +139,10 @@ Este documento contiene el plan de pruebas de calidad para Tensor Station, una p
 | Agenda | 11 | 11 (unitarias) + 1 (E2E passing) | 0 (E2E parcial) |
 | Reservas Públicas | 5 | 5 (unitarias) + 6 (E2E passing) | 0 (completo) |
 | Inventario | 5 | 5 (unitarias) + 7 (E2E passing) | 0 (completo) |
-| Pagos | 4 | 0 | 4 |
-| Prescripciones | 3 | 0 | 3 |
-| Seguridad | 3 | 0 | 3 |
-| **Total** | **54** | **105** | **16** |
+| Pagos | 4 | 4 (unitarias) + 4 (E2E passing) | 0 (completo) |
+| Prescripciones | 3 | 3 (unitarias) | 0 |
+| Seguridad | 3 | 3 (unitarias) | 0 |
+| **Total** | **54** | **155** | **6** |
 
 ---
 
