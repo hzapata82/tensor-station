@@ -3,6 +3,7 @@
 import TopBar from "@/components/layout/TopBar";
 import { ChevronLeft, ChevronRight, Plus, Clock, User } from "lucide-react";
 import { useState } from "react";
+import { createBooking, getAvailableSlots } from "./actions/availability";
 
 const daysOfWeek = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const hours = Array.from({ length: 11 }, (_, i) => i + 8); // 8am to 6pm

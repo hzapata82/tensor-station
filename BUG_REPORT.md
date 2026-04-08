@@ -28,10 +28,10 @@ Se encontraron **3 bugs** durante la ejecución de pruebas QA/QC para el módulo
 | **Módulo** | Clientes (actions/clients.ts) |
 | **Severidad** | Alta |
 | **Tipo** | Missing Feature |
-| **Estado** | ⏳ Pendiente |
+| **Estado** | ✅ Corregido |
 
 **Descripción:**
-Al crear un cliente con un email que ya existe en la base de datos, el sistema lanza un error de Prisma (unique constraint) pero no hay manejo de errores a nivel de UI. El usuario no recibe feedback claro sobre qué pasó.
+Al crear un cliente con un email que ya existe en la base de datos, el sistema lanzaba un error de Prisma pero no había validación previa. Ahora se verifica si el email existe antes de crear el cliente.
 
 **Pasos para reproducir:**
 1. Ir a `/dashboard/clientes`
@@ -201,12 +201,13 @@ Cambiar `page.locator(...).count()` a `await page.locator(...).count()`
 | **Módulo** | Agenda (actions/availability.ts) |
 | **Severidad** | Alta |
 | **Tipo** | Missing Feature |
-| **Estado** | ⏳ Pendiente |
+| **Estado** | ✅ Corregido |
 
 **Descripción:**
-El módulo de agenda tiene las funciones para calcular disponibilidad (`getAvailableSlots`, `getWeeklyAvailability`) pero NO tiene funciones para:
-- Crear una reserva (createBooking)
-- Actualizar el status de una reserva (updateBookingStatus)
+El módulo de agenda tenía las funciones para calcular disponibilidad pero no tenía funciones para crear/actualizar/cancelar bookings. Ahora se agregaron:
+- `createBooking(businessId, data)` - Crea reserva con validación de conflictos
+- `updateBookingStatus(bookingId, status)` - Actualiza status del booking
+- `cancelBooking(bookingId)` - Cancela una reserva
 - Cancelar una reserva (cancelBooking)
 
 **Tests afectados:**
