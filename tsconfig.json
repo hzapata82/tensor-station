@@ -39,6 +39,7 @@
   "exclude": [
     "node_modules",
     "temp_skills_v2",
-    "task-breakdown-skill-workspace"
+    "task-breakdown-skill-workspace",
+    "prisma"
   ]
 }
