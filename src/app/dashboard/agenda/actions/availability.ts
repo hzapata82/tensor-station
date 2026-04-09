@@ -252,3 +252,25 @@ export async function cancelBooking(bookingId: string) {
   revalidatePath("/dashboard/agenda");
   return booking;
 }
+
+export async function getCurrentBusinessId(): Promise<string> {
+  const business = await prisma.business.findFirst({
+    where: { isActive: true },
+    select: { id: true },
+  });
+  
+  if (business) {
+    return business.id;
+  }
+  
+  const allBusinesses = await prisma.business.findMany({
+    take: 1,
+    select: { id: true },
+  });
+  
+  if (allBusinesses.length > 0) {
+    return allBusinesses[0].id;
+  }
+  
+  return "demo-business-id";
+}

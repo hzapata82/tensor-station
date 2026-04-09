@@ -3,7 +3,7 @@
 import TopBar from "@/components/layout/TopBar";
 import { ChevronLeft, ChevronRight, Plus, Clock, User, X } from "lucide-react";
 import { useState, useEffect } from "react";
-import { createBooking, getAvailableSlots } from "./actions/availability";
+import { createBooking, getAvailableSlots, getCurrentBusinessId } from "./actions/availability";
 
 interface Service {
   id: string;
@@ -66,6 +66,7 @@ export default function AgendaPage() {
   const [services, setServices] = useState<Service[]>(mockServices);
   const [clients, setClients] = useState<Client[]>(mockClients);
   const [availableSlots, setAvailableSlots] = useState<{ time: string; available: boolean }[]>([]);
+  const [businessId, setBusinessId] = useState<string>("");
   const [currentWeekStart, setCurrentWeekStart] = useState(() => {
     const today = new Date();
     const day = today.getDay();
@@ -85,10 +86,23 @@ export default function AgendaPage() {
   const [success, setSuccess] = useState("");
 
   useEffect(() => {
-    if (formData.serviceId && formData.date) {
+    initializeBusiness();
+  }, []);
+
+  async function initializeBusiness() {
+    try {
+      const id = await getCurrentBusinessId();
+      setBusinessId(id);
+    } catch (error) {
+      console.error("Error initializing:", error);
+    }
+  }
+
+  useEffect(() => {
+    if (formData.serviceId && formData.date && businessId) {
       loadSlots();
     }
-  }, [formData.serviceId, formData.date]);
+  }, [formData.serviceId, formData.date, businessId]);
 
   async function loadSlots() {
     try {

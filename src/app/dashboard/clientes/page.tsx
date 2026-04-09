@@ -3,7 +3,7 @@
 import TopBar from "@/components/layout/TopBar";
 import { Plus, Search, Phone, Mail, Calendar, ChevronRight, FileText, Upload, X, Image, File, Trash2 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import { createClient, getClients, updateClientNotes, updateClientNotesType } from "./actions/clients";
+import { getCurrentBusinessId, getClients, createClient, updateClientNotes, updateClientNotesType } from "./actions/clients";
 import { getClientFiles, uploadClientFile, deleteClientFile } from "./actions/files";
 
 function formatFileSize(bytes: number): string {
@@ -55,6 +55,7 @@ export default function ClientesPage() {
   const [clientFiles, setClientFiles] = useState<ClientFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [businessId, setBusinessId] = useState<string>("");
   
   const [formData, setFormData] = useState({
     firstName: "",
@@ -66,11 +67,20 @@ export default function ClientesPage() {
     notesType: "Anotaciones",
   });
 
-  const businessId = "demo-business-id";
-
   useEffect(() => {
-    loadClients();
+    initializeBusiness();
   }, []);
+
+  async function initializeBusiness() {
+    try {
+      const id = await getCurrentBusinessId();
+      setBusinessId(id);
+      await loadClients(id);
+    } catch (error) {
+      console.error("Error initializing:", error);
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (selectedClient) {
@@ -126,9 +136,11 @@ export default function ClientesPage() {
     }
   }
 
-  async function loadClients() {
+  async function loadClients(bid?: string) {
+    const id = bid || businessId;
+    if (!id) return;
     try {
-      const data = await getClients(businessId);
+      const data = await getClients(id);
       setClients(data as any);
       if (data.length > 0 && !selectedClient) {
         setSelectedClient(data[0] as any);

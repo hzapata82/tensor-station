@@ -7,6 +7,7 @@
 | **Proyecto** | Tensor Station |
 | **Versión** | 1.0 |
 | **Fecha de creación** | 2026-04-08 |
+| **Última actualización** | 2026-04-09 |
 | **Perfil** | QA/QC Engineer |
 | **Fase del proyecto** | Fase 1 - Core del Negocio |
 
@@ -507,6 +508,144 @@ Basado en el análisis de tests ejecutados y revisión de código:
 
 ---
 
-*Documento actualizado: 2026-04-08*
-* QA Engineer: Henry Zapata
-* Estado: **REVISIÓN COMPLETA - UI NO CONECTADA** ⚠️
+## Resultados de Tests E2E - Ejecución con Puerto Correcto (3006)
+
+### Resumen de Ejecución
+
+| Resultado | Cantidad | Porcentaje |
+|-----------|----------|------------|
+| ✅ Passed | 127 | 78% |
+| ❌ Failed | 35 | 22% |
+| **Total** | **162** | |
+
+### Análisis de Fallas
+
+**Fallas por título incorrecto:** Los tests esperan títulos específicos (ej. "Clientes", "Finanzas") pero Next.js usa títulos genéricos por routing.
+
+### Tests que SÍ verifican funcionalidad real:
+
+| Módulo | Funcionalidad | Estado |
+|--------|---------------|--------|
+| Agenda | Citas programadas, navegación, selector de servicios | ✅ |
+| Clientes | Buscar, abrir/cerrar modal, estadísticas | ✅ |
+| Finanzas | Métricas, gráfica P&L, servicios top, gastos por categoría | ✅ |
+| Inventario | Tabla, entrada, salida, búsqueda, movimientos | ✅ |
+| Pagos | Transacciones, métricas, integración con finanzas | ✅ |
+| Reservas | Landing page, selector de servicios, validación | ✅ |
+
+---
+
+## Issues Críticos Encontrados
+
+### 1. businessId Hardcoded
+
+**Severidad:** CRÍTICA
+
+**Descripción:** Todas las páginas usan `businessId = "demo-business-id"` en lugar de obtener el ID real del negocio autenticado.
+
+**Archivos afectados:**
+- `src/app/dashboard/clientes/page.tsx:69`
+- `src/app/dashboard/agenda/page.tsx:60`
+- `src/app/dashboard/finanzas/page.tsx:60`
+- `src/app/dashboard/inventario/page.tsx:57`
+- `src/app/dashboard/servicios/page.tsx:27`
+- `src/app/dashboard/recetas/page.tsx:32`
+- `src/app/dashboard/ajustes/page.tsx:35`
+
+**Impacto:** 
+- No se cargan datos de la DB porque busca en businessId incorrecto
+- Los botones "Ingresos" y "Egresos" en Finanzas no muestran datos porque la query retorna vacío
+
+**Comportamiento esperado:**
+- Al hacer clic en "Ingresos" debe mostrar ingresos por fecha y por categoría (servicio)
+- Al hacer clic en "Egresos" debe mostrar egresos por fecha y por categoría
+
+### 2. Import de Tipo Incorrecto (Build Vercel Falla)
+
+**Severidad:** ALTA
+
+**Archivo:** `src/app/dashboard/clientes/actions/clients.ts:5`
+
+```typescript
+// ERROR: import { Client } from "@prisma/client";
+// El tipo Client NO existe en @prisma/client
+```
+
+**Solución:** Usar inferencia de tipos o eliminar el import.
+
+### 3. Puerto Incorrecto en Playwright
+
+**Severidad:** ALTA (YA CORREGIDO)
+
+**Archivo:** `playwright.config.ts`
+
+- Puerto original: 3002
+- Puerto correcto: 3006
+
+---
+
+## Validación de Funcionalidades Esperadas
+
+### Finanzas - Botón Ingresos
+
+| Criterio | Estado | Notas |
+|----------|--------|-------|
+| Al hacer clic muestra ingresos | ❌ NO FUNCIONA | businessId incorrecto |
+| Muestra ingresos por fecha | ❌ NO FUNCIONA | Query retorna vacío |
+| Muestra ingresos por categoría/servicio | ❌ NO FUNCIONA | Query retorna vacío |
+
+### Finanzas - Botón Egresos
+
+| Criterio | Estado | Notas |
+|----------|--------|-------|
+| Al hacer clic muestra egresos | ❌ NO FUNCIONA | businessId incorrecto |
+| Muestra egresos por fecha | ❌ NO FUNCIONA | Query retorna vacío |
+| Muestra egresos por categoría | ❌ NO FUNCIONA | Query retorna vacío |
+
+### Clientes - Lista de Clientes
+
+| Criterio | Estado | Notas |
+|----------|--------|-------|
+| Muestra clientes de la DB | ❌ NO FUNCIONA | businessId incorrecto |
+| Buscar cliente funciona | ✅ PARCIAL | Busca en datos vacíos |
+| Crear nuevo cliente | ❌ NO FUNCIONA | FK constraint (businessId no existe) |
+
+### Agenda - Crear Citas
+
+| Criterio | Estado | Notas |
+|----------|--------|-------|
+| Modal abre | ✅ FUNCIONA | UI conectada |
+| Seleccionar servicio/fecha | ✅ FUNCIONA | UI conectada |
+| Guardar cita en DB | ❌ NO FUNCIONA | FK constraint |
+
+---
+
+## Acciones Tomadas
+
+| # | Acción | Estado |
+|---|--------|--------|
+| 1 | Conectar botones de Agenda | ✅ Completado |
+| 2 | Conectar botones de Inventario | ✅ Completado |
+| 3 | Conectar botones de Servicios | ✅ Completado |
+| 4 | Conectar botones de Recetas | ✅ Completado |
+| 5 | Conectar botones de Ajustes | ✅ Completado |
+| 6 | Corregir puerto en playwright.config.ts | ✅ Completado |
+| 7 | Documentar Issues en este reporte | ✅ Completado |
+
+---
+
+## Pendientes - Fixes Requeridos
+
+| # | Issue | Severidad | Notas |
+|---|-------|-----------|-------|
+| 1 | Corregir businessId hardcoded → obtener de sesión/auth | CRÍTICA | Bloquea todos los datos |
+| 2 | Fix import Client en clients.ts | ALTA | Build Vercel falla |
+| 3 | Implementar filtro de Ingresos por fecha/categoría | ALTA | Funcionalidad esperada |
+| 4 | Implementar filtro de Egresos por fecha/categoría | ALTA | Funcionalidad esperada |
+| 5 | Seed de datos de prueba | MEDIA | Para demo/testing |
+
+---
+
+*Documento actualizado: 2026-04-09*
+* QA Engineer: Henry Zapata*
+* Estado: **ISSUES PRIORITARIOS IDENTIFICADOS**
