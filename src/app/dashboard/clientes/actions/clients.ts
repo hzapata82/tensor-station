@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
+import { Client } from "@prisma/client";
 
 const AVATAR_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EF4444", "#EC4899", "#14B8A6", "#F97316"];
 
@@ -16,7 +17,7 @@ export async function getClients(businessId: string) {
   });
 
   const clientsWithStats = await Promise.all(
-    clients.map(async (client) => {
+    clients.map(async (client: Client) => {
       const bookings = await prisma.booking.count({
         where: { clientId: client.id },
       });
