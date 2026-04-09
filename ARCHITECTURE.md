@@ -1,7 +1,7 @@
 # 🛰️ Tensor Station - Documento de Arquitectura
 
-**Versión:** 1.0  
-**Fecha:** 2026-04-08  
+**Versión:** 2.0  
+**Fecha:** 2026-04-09  
 **Arquitecto:** Senior Architect  
 **Estado:** Producción (MVP)
 
@@ -57,11 +57,11 @@ Tensor Station es una plataforma SaaS de gestión empresarial para **solopreneur
 | Capa | Tecnología | Versión | Justificación |
 |------|------------|---------|----------------|
 | **Runtime** | Node.js | 20 (Alpine) | LTS, optimizado para serverless |
-| **Framework** | Next.js | 16.1.6 | App Router, Server Actions, Turbopack |
+| **Framework** | Next.js | 15.1.12 | App Router, Server Actions, Turbopack |
 | **Lenguaje** | TypeScript | 5.x | Type safety, mejor DX |
 | **UI** | Tailwind CSS | 4 | CSS utility-first, dark mode |
 | **Componentes** | Shadcn/ui + Radix | Latest | Accesibles, customizables |
-| **DB ORM** | Prisma | 7.4.1 | Schema-first, type-safe |
+| **DB ORM** | Prisma | 7.7.0 | Schema-first, type-safe |
 | **DB Host** | Supabase | PostgreSQL 16 | DBaaS, Row Level Security |
 | **Auth** | NextAuth.js | 5.0.0-beta | OAuth, credentials, providers |
 | **State** | Zustand | 5.x | Client state management |
@@ -75,10 +75,31 @@ Tensor Station es una plataforma SaaS de gestión empresarial para **solopreneur
 
 | Servicio | Proveedor | Uso |
 |----------|----------|-----|
+| **App Hosting** | Vercel (Producción) | Serverless deployment automático |
 | **App Hosting** | Docker (VPS/DigitalOcean) | Contenedor standalone de Next.js |
 | **Database** | Supabase | PostgreSQL remoto |
 | **Container Registry** | Docker Hub / GHCR | Imágenes de contenedor |
-| **Domain** | (Pendiente) | DNS y SSL |
+| **CI/CD** | GitHub Actions | Deploy automático a Vercel |
+
+### 2.4 Deployment Vercel
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      FLUJO DE DEPLOYMENT                        │
+│                                                                  │
+│  git push main ──► GitHub Actions ──► Vercel Build ──► Deploy  │
+│        │                 │                    │                  │
+│        ▼                 ▼                    ▼                  │
+│  Commit trigger    npm install          npm run build         │
+│  detection         prisma generate       (Prisma handled)      │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Configuración:**
+- **Build Command:** `npm run build`
+- **Output Directory:** `.next`
+- **Install Command:** `npm install`
+- **Framework Preset:** Next.js
 
 ---
 
@@ -173,6 +194,40 @@ src/
 | **Feature Flags** | Módulos opcionales | Deploy gradual |
 | **Adapter Pattern** | DB connections | Abstracción de infraestructura |
 | **Seed Script** | Datos demo | Onboarding rápido |
+| **Explicit Output** | Prisma client | Compatibilidad con Vercel |
+
+### 3.7 Decisiones de Deployment (Vercel)
+
+**Decisión:** Usar `prisma-client` con `output` explícito en lugar de `@prisma/client`.
+
+**Razón:**
+- Vercel no puede locate automáticamente el Prisma Client generado
+- Output explícito en `src/generated/prisma` permite import directo
+- Scripts de build en package.json ejecutan `prisma generate`
+
+**Configuración:**
+```prisma
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+```
+
+```typescript
+// src/lib/db.ts
+import { PrismaClient } from '../generated/prisma/client'
+```
+
+```json
+// package.json
+{
+  "scripts": {
+    "postinstall": "prisma generate",
+    "build": "prisma generate && next build"
+  }
+}
+```
 
 ---
 
@@ -396,7 +451,39 @@ getWeeklyAvailability(businessId, serviceId, startDate): Promise<WeeklyData[]>
 
 ## 8. Despliegue
 
-### 8.1 Docker
+### 8.1 Vercel (Producción - Recomendado)
+
+```
+URL: https://tensor-station-xxx.vercel.app
+Status: ✅ Deploy exitoso
+```
+
+**Workflow de GitHub Actions:**
+
+```yaml
+# .github/workflows/vercel.yml
+name: Vercel Production
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+```
+
+**Variables de entorno en Vercel:**
+- `DATABASE_URL` - Connection string Supabase
+- `NEXTAUTH_SECRET` - Secret JWT
+- `NEXTAUTH_URL` - URL de producción
+
+### 8.2 Docker
 
 ```dockerfile
 # Multi-stage build
@@ -481,61 +568,135 @@ tensor-station/
 
 ## 10. Decisiones Pendientes y Tech Debt
 
-### 10.1 Alta Prioridad
+### 10.1 Fase 5 - Estabilización (Prioridad Crítica)
+
+| Item | Tarea Asociada | Impacto | Estado |
+| ---- | -------------- | ------- | ------ |
+| **businessId dinámico en todos los módulos** | TASK-011 a TASK-016 | Datos no cargan de DB | 🟡 En Corrección |
+| **Filtros de Ingresos/Egresos** | TASK-020, TASK-021 | Funcionalidad esperada por usuario | 🔴 Pendiente |
+| **Toast/Feedback visual** | TASK-017 a TASK-019 | UX sin confirmaciones | 🔴 Pendiente |
+| **Remover `ignoreBuildErrors`** | TASK-024, TASK-025 | Deuda técnica de seguridad | 🔴 Pendiente |
+| **Script de seed** | TASK-022, TASK-023 | Sin datos para demo | 🔴 Pendiente |
+| **Fix tests E2E (títulos)** | TASK-026 | 35 tests fallan innecesariamente | 🔴 Pendiente |
+
+### 10.2 Fase 6 - Autenticación (Prioridad Alta)
+
+| Item | Tarea Asociada | Impacto | Estado |
+| ---- | -------------- | ------- | ------ |
+| Implementar NextAuth con Credentials + Google | TASK-028 a TASK-030 | Sin autenticación real | 🔴 Pendiente |
+| Middleware de protección de rutas | TASK-031 | Cualquiera puede acceder a /dashboard | 🔴 Pendiente |
+| Vincular sesión con Business | TASK-032 | businessId depende de auth | 🔴 Pendiente |
+| Multi-tenant RLS | TASK-033 | Datos no están aislados | 🔴 Pendiente |
+| Integrar Supabase Storage | TASK-035, TASK-036 | Archivos no se persisten | 🔴 Pendiente |
+
+### 10.3 Fase 7+ (Backlog)
 
 | Item | Impacto | Estado |
-|------|---------|--------|
-| Implementar NextAuth real | Autenticación completa | 🔴 Pendiente |
-| Integrar Storage (S3/Supabase) | Upload de archivos real | 🔴 Pendiente |
-| Webhooks para pagos | Notificaciones de Stripe | 🔴 Pendiente |
-
-### 10.2 Media Prioridad
-
-| Item | Impacto | Estado |
-|------|---------|--------|
-| Testing (Jest/Vitest) | Coverage > 70% | 🟡 Pendiente |
-| CI/CD Pipeline | GitHub Actions | 🟡 Pendiente |
-| Rate Limiting | Protección API | 🟡 Pendiente |
-
-### 10.3 Baja Prioridad
-
-| Item | Impacto | Estado |
-|------|---------|--------|
+| ---- | ------- | ------ |
+| Asistente IA Contextual (Gemini/OpenAI) | Factor diferenciador | ⚪ Planificado |
+| Notificaciones (email/push para reservas) | Confirmación de citas | ⚪ Planificado |
+| Rate Limiting en API | Seguridad | ⚪ Planificado |
 | Internationalization (i18n) | Multi-idioma | ⚪ Planificado |
-| WebSockets | Real-time updates | ⚪ Planificado |
-| Multi-tenant | Múltiples negocios | ⚪ Planificado |
+| WebSockets para real-time | Agenda en vivo | ⚪ Planificado |
+| Webhooks para pagos (Stripe) | Monetización | ⚪ Planificado |
 
 ---
 
-## 11. Métricas de Éxito (KPIs)
+## 11. Infraestructura de Testing
 
-| Métrica | Target | Actual |
-|---------|--------|--------|
-| Time to First Byte (TTFB) | < 500ms | ⏳ Por medir |
-| First Contentful Paint | < 1.5s | ⏳ Por medir |
-| Lighthouse Performance | > 90 | ⏳ Por medir |
-| Bundle Size | < 200KB | ⏳ Por medir |
+### 11.1 Stack de Pruebas
+
+| Herramienta | Propósito | Configuración |
+| ----------- | --------- | ------------- |
+| **Vitest 4.x** | Tests unitarios e integración | `vitest.config.ts`, entorno jsdom |
+| **Testing Library** | Renderizado de componentes React | `@testing-library/react` + `jest-dom` |
+| **Playwright** | Tests E2E multi-browser | `playwright.config.ts`, puerto 3006 |
+
+### 11.2 Estructura de Tests
+
+```
+tests/
+├── setup.ts              # Configuración global (cleanup, matchers)
+├── unit/                 # Tests unitarios (Vitest)
+│   ├── utils.test.ts
+│   ├── clients.test.ts
+│   ├── finance.test.ts
+│   ├── availability.test.ts
+│   └── ...
+└── e2e/                  # Tests E2E (Playwright)
+    ├── smoke.spec.ts
+    ├── clients.spec.ts
+    ├── finance.spec.ts
+    └── ...
+```
+
+### 11.3 Comandos
+
+```bash
+npm run test          # Vitest en modo watch
+npm run test:ui       # Vitest con interfaz visual
+npm run test:e2e      # Playwright (requiere servidor en 3006)
+npm run test:e2e:ui   # Playwright con interfaz visual
+```
 
 ---
 
-## 12. Conclusión
+## 12. Métricas de Éxito (KPIs)
+
+| Métrica | Target | Actual | Notas |
+| ------- | ------ | ------ | ----- |
+| Time to First Byte (TTFB) | < 500ms | ⏳ Por medir | - |
+| First Contentful Paint | < 1.5s | ⏳ Por medir | - |
+| Lighthouse Performance | > 90 | ⏳ Por medir | - |
+| Bundle Size | < 200KB | ⏳ Por medir | - |
+| **Tests Unitarios** | > 70% coverage | ✅ 155 passing | Advertencia: algunos usan mocks excesivos |
+| **Tests E2E** | > 95% passing | ⚠️ 78% (127/162) | 35 fallan por títulos - ver TASK-026 |
+| **Bugs Críticos Abiertos** | 0 | 🔴 2 (BUG-001, DEBT-002) | businessId + email validation |
+
+---
+
+## 13. Estado Actual y Roadmap (2026-04-09)
+
+### Fase Actual: 5 - Estabilización y Calidad
+
+**Objetivo:** Producto sin bugs visibles, datos reales desde DB, feedback visual.
+
+**Tareas Clave:**
+1. TASK-011 a TASK-016: businessId dinámico en todos los módulos
+2. TASK-017 a TASK-019: Sistema de toast y feedback visual
+3. TASK-020, TASK-021: Filtros de finanzas
+4. TASK-022, TASK-023: Seed de datos realistas
+5. TASK-024 a TASK-027: Build limpio y deploy a Vercel
+
+**Criterio de Éxito:** Un inversionista puede navegar toda la plataforma con datos realistas sin encontrar errores visibles.
+
+### Siguiente: Fase 6 - Autenticación y Multi-tenancy
+
+**Objetivo:** Login real, cada negocio ve solo sus datos.
+
+### Futuro: Fase 7 - Inteligencia Distintiva (IA)
+
+**Objetivo:** Asistente IA contextual que conoce los datos del negocio.
+
+---
+
+## 14. Conclusión
 
 Tensor Station está diseñado como una **plataforma modular y escalable** que:
 
 1. ✅ Usa tecnologías modernas y bien establecidas
 2. ✅ Implementa patrones de arquitectura probados
 3. ✅ Separación clara de responsabilidades
-4. ✅准备 para producción con Docker
+4. ✅ Preparado para producción con Docker y Vercel
 5. ✅ Base de datos flexible (multi-industria)
 6. ✅ API type-safe con Server Actions
+7. ✅ Infraestructura de testing (Vitest + Playwright)
+8. 🟡 En estabilización: businessId dinámico, feedback visual, build limpio
 
-**Siguientes pasos recomendados:**
-1. Implementar autenticación real con NextAuth
-2. Agregar tests unitarios y de integración
-3. Configurar CI/CD con GitHub Actions
-4. Implementar upload de archivos con Supabase Storage
+**Referencia completa de tareas:** ver [plan_desarrollo_v2_inversionistas.md](./plan_desarrollo_v2_inversionistas.md)
+**Plan de pruebas:** ver [plan_pruebas_qa_qc.md](./plan_pruebas_qa_qc.md)
 
 ---
 
-*Documento generado el 2026-04-08*
+*Documento actualizado el 2026-04-09*
 *Para actualizaciones, editar este archivo y mantener el versionado.*

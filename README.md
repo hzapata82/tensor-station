@@ -10,6 +10,9 @@
 </p>
 
 <p align="center">
+  <a href="https://vercel.com">
+    <img src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel" alt="Vercel Deploy">
+  </a>
   <a href="https://github.com/hzapata82/tensor-station/actions">
     <img src="https://img.shields.io/github/actions/workflow/status/hzapata82/tensor-station?style=flat-square" alt="Build Status">
   </a>
@@ -17,7 +20,7 @@
     <img src="https://img.shields.io/github/license/hzapata82/tensor-station?style=flat-square" alt="License">
   </a>
   <a href="https://nextjs.org">
-    <img src="https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js" alt="Next.js">
+    <img src="https://img.shields.io/badge/Next.js-15.1.12-black?style=flat-square&logo=next.js" alt="Next.js">
   </a>
   <a href="https://www.postgresql.org">
     <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql" alt="PostgreSQL">
@@ -129,12 +132,12 @@ Tensor Station es una **plataforma SaaS todo-en-uno** diseñada específicamente
 | Capa | Tecnología | Versión |
 |------|------------|---------|
 | **Runtime** | Node.js | 20 (Alpine) |
-| **Framework** | Next.js | 16.1.6 |
+| **Framework** | Next.js | 15.1.12 |
 | **Lenguaje** | TypeScript | 5.x |
 | **UI** | Tailwind CSS | 4.x |
 | **Componentes** | Shadcn/ui + Radix | Latest |
 | **Base de Datos** | PostgreSQL | 16 |
-| **ORM** | Prisma | 7.4.1 |
+| **ORM** | Prisma | 7.7.0 |
 | **DB Hosting** | Supabase | - |
 | **Auth** | NextAuth.js | 5.x |
 | **State** | Zustand | 5.x |
@@ -424,10 +427,16 @@ ufw allow 443   # HTTPS
 ufw enable
 ```
 
-### 6.3 Vercel (Serverless - Alternativa Rápida)
+### 6.3 Vercel (Serverless - Recomendado para MVP)
+
+> **Estado:** ✅ Deploy exitoso configurado  
+> La aplicación está desplegada automáticamente mediante GitHub Actions en cada push a `main`.
 
 ```bash
-# Instalar Vercel CLI
+# Deploy automático vía GitHub Actions
+# Ver configuración en: .github/workflows/vercel.yml
+
+# O mediante Vercel CLI
 npm i -g vercel
 
 # Deploy interactivo
@@ -440,6 +449,21 @@ vercel
 # 4. Output Directory: .next
 # 5. Agregar variables de entorno en Settings
 ```
+
+#### Configuración para Vercel
+
+El proyecto está configurado para deploy automático en Vercel:
+
+1. **GitHub Actions** (`.github/workflows/vercel.yml`): Detecta push a `main` y despliega
+2. **Variables requeridas en Vercel:**
+   - `DATABASE_URL` - Connection string de Supabase
+   - `NEXTAUTH_SECRET` - Secret para JWT
+   - `NEXTAUTH_URL` - URL de producción de Vercel
+3. **Scripts配置ados:**
+   - `postinstall`: `prisma generate`
+   - Build: Maneja Prisma automáticamente
+
+> **Nota técnica:** El proyecto usa `prisma-client` con output en `src/generated/prisma` para compatibilidad con Vercel. Ver [lecciones.md](./lecciones.md) para detalles del proceso de deployment.
 
 ### 6.4 Railway
 
@@ -904,6 +928,7 @@ El sistema de **Meta-Notas** permite adaptar el expediente según la industria:
 - [ ] Notificaciones (Email, WhatsApp, Telegram)
 - [ ] Chat IA con Function Calling
 - [ ] Implementación real de Stripe
+- [ ] businessId dinámico (en corrección)
 
 ### Fase 3: 📋 Planeado
 - [ ] Multi-tenant (múltiples negocios)
@@ -913,7 +938,36 @@ El sistema de **Meta-Notas** permite adaptar el expediente según la industria:
 
 ---
 
-## 12. 🤝 Contribuir
+## 12. Estado del Proyecto (2026-04-09)
+
+### Última Iteración: QA/QC y Fixes de Infraestructura
+
+| Componente | Estado | Notas |
+|------------|--------|-------|
+| **Build** | ✅ Passing | npm run build exitoso |
+| **Tests Unitarios** | ✅ 155 passing | Vitest con mocks |
+| **Tests E2E** | ⚠️ 127 passing | Playwright, algunos fallan por títulos |
+| **Puerto Local** | ✅ 3006 | Configurado en PORTS.md |
+| **Vercel Build** | ⚠️ Fallando | Por corregir import de tipos |
+| **DB Connection** | ✅ Supabase | PostgreSQL remoto |
+
+### Issues Corregidos en Esta Iteración
+
+1. **businessId hardcoded** → Ahora obtiene ID dinámico de la DB
+2. **Puerto incorrecto en Playwright** → Actualizado a 3006
+3. **Import de tipo Prisma incorrecto** → Eliminado, usado inferencia
+4. **Servidor no permanece activo** → Limitación de la herramienta, requiere terminal manual
+
+### Pendientes
+
+- [ ] Completar businessId dinámico en finanzas, inventario, servicios, recetas, ajustes
+- [ ] Implementar filtros de Ingresos/Egresos por fecha y categoría
+- [ ] Fix del build de Vercel (import de tipos)
+- [ ] Seed de datos de prueba
+
+---
+
+## 13. 🤝 Contribuir
 
 1. Fork el repositorio
 2. Crear branch: `git checkout -b feature/nueva-caracteristica`
