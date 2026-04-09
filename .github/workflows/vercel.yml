@@ -21,19 +21,13 @@ jobs:
         run: npm ci
 
       - name: Generate Prisma Client
-        run: |
-          rm -rf node_modules/.prisma
-          npx prisma generate
+        run: npx prisma generate
 
-      - name: Build
-        run: npm run build
+      - name: Build and Deploy with Vercel
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
           NEXTAUTH_URL: ${{ secrets.NEXTAUTH_URL }}
-
-      - name: Deploy to Vercel
-        env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           npx vercel@latest deploy --prod --yes
