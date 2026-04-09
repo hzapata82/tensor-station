@@ -2,12 +2,19 @@
 
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { Client } from "@prisma/client";
 
 const AVATAR_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EF4444", "#EC4899", "#14B8A6", "#F97316"];
 
 function getRandomAvatarColor() {
   return AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+}
+
+export async function getBusinessId(): Promise<string> {
+  const business = await prisma.business.findFirst({
+    where: { isActive: true },
+    select: { id: true },
+  });
+  return business?.id || "demo-business-id";
 }
 
 export async function getClients(businessId: string) {
@@ -17,7 +24,7 @@ export async function getClients(businessId: string) {
   });
 
   const clientsWithStats = await Promise.all(
-    clients.map(async (client: Client) => {
+    clients.map(async (client) => {
       const bookings = await prisma.booking.count({
         where: { clientId: client.id },
       });
@@ -41,6 +48,28 @@ export async function getClients(businessId: string) {
   );
 
   return clientsWithStats;
+}
+
+export async function getCurrentBusinessId(): Promise<string> {
+  const business = await prisma.business.findFirst({
+    where: { isActive: true },
+    select: { id: true },
+  });
+  
+  if (business) {
+    return business.id;
+  }
+  
+  const allBusinesses = await prisma.business.findMany({
+    take: 1,
+    select: { id: true },
+  });
+  
+  if (allBusinesses.length > 0) {
+    return allBusinesses[0].id;
+  }
+  
+  return "demo-business-id";
 }
 
 export async function getClientById(clientId: string) {
