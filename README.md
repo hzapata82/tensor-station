@@ -47,4 +47,6 @@ Vercel despliega cada cambio de `main` por su cuenta, sin esperar a las pruebas:
 
 Configura en Vercel `DATABASE_URL`, `BETTER_AUTH_SECRET` y `BETTER_AUTH_URL`. Para enviar correos agrega `RESEND_API_KEY` y `EMAIL_FROM`.
 
+En Supabase, `DATABASE_URL` es la cadena "Session pooler" (puerto 5432). Las migraciones la usan tal cual; la aplicación cambia sola al puerto 6543, que reparte pocas conexiones entre muchas visitas (`src/lib/db.ts`).
+
 **Primera vez:** usa una base vacía. Si contiene las tablas del prototipo, la migración se detiene sin modificarlas.

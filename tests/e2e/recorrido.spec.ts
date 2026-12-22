@@ -138,3 +138,13 @@ test("limita los intentos seguidos de adivinar una contraseña", async ({ reques
   for (let i = 0; i < 3; i++) expect((await request.post("/api/auth/sign-in/email", { headers, data })).status()).toBe(401);
   expect((await request.post("/api/auth/sign-in/email", { headers, data })).status()).toBe(429);
 });
+
+test("todas las páginas del menú abren con una cuenta nueva", async ({ page }) => {
+  await signUp(page, "Menú");
+  for (const name of ["Catálogo y recetas", "Agenda", "Clientes", "Finanzas", "Ajustes", "Panel principal"]) {
+    const menu = page.getByRole("button", { name: "Abrir menú" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("navigation").getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+  }
+});
