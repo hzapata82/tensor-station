@@ -1,28 +1,15 @@
-import { PrismaClient } from "../generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
+import { PrismaClient } from "../generated/prisma/client";
 
-const { Pool } = pg;
-
-function createPrismaClient() {
+function createClient() {
   const connectionString = process.env.DATABASE_URL;
-  
-  if (!connectionString) {
-    console.warn("DATABASE_URL not set, using default");
-    return new PrismaClient();
-  }
-
-  const pool = new Pool({ connectionString });
-  const adapter = new PrismaPg(pool);
-  return new PrismaClient({ adapter });
+  // Compilar no consulta la base, así que las vistas previas pueden no tenerla.
+  if (!connectionString && process.env.NEXT_PHASE !== "phase-production-build") throw new Error("Falta la variable DATABASE_URL");
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
+export const prisma = globalForPrisma.prisma ?? createClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

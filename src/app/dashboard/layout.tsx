@@ -1,14 +1,15 @@
+import type { Metadata } from "next";
 import Sidebar from "@/components/layout/Sidebar";
+import { requireBusiness } from "@/lib/session";
 
-export default function DashboardLayout({
-    children,
-}: {
-    children: React.ReactNode;
-}) {
-    return (
-        <div style={{ display: "flex", minHeight: "100vh" }}>
-            <Sidebar />
-            <main className="main-content">{children}</main>
-        </div>
-    );
+export const metadata: Metadata = { robots: { index: false } };
+
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const business = await requireBusiness();
+  return (
+    <>
+      <Sidebar businessName={business.name} />
+      <main className="main-content">{children}</main>
+    </>
+  );
 }
