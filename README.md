@@ -43,7 +43,7 @@ npm run dev
 
 ## Producción
 
-Al integrar en `main`, GitHub Actions prueba el proyecto y despliega en Vercel. La compilación de producción aplica las migraciones pendientes.
+Vercel despliega cada cambio de `main` por su cuenta, sin esperar a las pruebas: integra solo con las de GitHub Actions en verde. La compilación de producción aplica las migraciones pendientes.
 
 Configura en Vercel `DATABASE_URL`, `BETTER_AUTH_SECRET` y `BETTER_AUTH_URL`. Para enviar correos agrega `RESEND_API_KEY` y `EMAIL_FROM`.
 
