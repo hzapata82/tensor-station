@@ -5,6 +5,12 @@
 set -e
 if [ "$VERCEL_ENV" = "production" ]; then
   : "${DATABASE_URL:?Falta en Vercel}" "${BETTER_AUTH_SECRET:?Falta en Vercel}" "${BETTER_AUTH_URL:?Falta en Vercel}"
-  npx prisma migrate deploy
+  # La versión en línea puede tener ocupadas todas las conexiones; se liberan en unos minutos.
+  intento=1
+  until npx prisma migrate deploy; do
+    [ "$intento" -lt 8 ] || exit 1
+    intento=$((intento + 1))
+    sleep "${ESPERA_MIGRACION:-30}"
+  done
 fi
 npm run build
