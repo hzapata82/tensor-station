@@ -1,8 +1,6 @@
-import '@testing-library/jest-dom';
-import { expect, afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { execSync } from "node:child_process";
 
-// Runs after each test case (e.g. clearing jsdom)
-afterEach(() => {
-  cleanup();
-});
+export default function setup() {
+  const url = process.env.TEST_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/tensor_test";
+  execSync("npx prisma migrate deploy", { env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" });
+}

@@ -7,523 +7,397 @@ datasource db {
   provider = "postgresql"
 }
 
-// ─── Auth Models ───────────────────────────────────────────────
+// ─── Cuentas (tablas que exige Better Auth) ────────────────────
 
 model User {
-  id            String    @id @default(uuid())
-  name          String?
-  email         String    @unique
-  emailVerified DateTime?
-  phone         String?
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  password      String?
-  role          Role      @default(USER)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
 
-  accounts      Account[]
-  sessions      Session[]
-  bookings      Booking[]
-  reviews       Review[]
-  notifications Notification[]
-
-  // If user is a BUSINESS owner
-  business   Business? @relation("BusinessOwner")
+  sessions Session[]
+  accounts Account[]
+  business Business?
 
   @@map("users")
 }
 
-model Account {
-  id                String  @id @default(uuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId])
-  @@map("accounts")
-}
-
 model Session {
-  id           String   @id @default(uuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
+  id        String   @id
+  token     String   @unique
+  userId    String
+  expiresAt DateTime @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
   @@map("sessions")
 }
 
-model VerificationToken {
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
   identifier String
-  token      String   @unique
-  expires    DateTime
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
-  @@unique([identifier, token])
-  @@map("verification_tokens")
+  @@index([identifier])
+  @@map("verifications")
 }
 
-enum Role {
-  USER
-  BUSINESS
-  ADMIN
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limits")
 }
 
-// ─── Business ──────────────────────────────────────────────────
+// ─── Negocio ───────────────────────────────────────────────────
+// Toda tabla del negocio lleva businessId, y las relaciones entre ellas lo
+// incluyen en la llave foránea: la base rechaza mezclar datos de dos negocios.
 
 model Business {
-  id                 String  @id @default(uuid())
-  ownerId            String  @unique
-  name               String
-  slug               String  @unique
-  description        String? @db.Text
-  phone              String?
-  address            String?
-  city               String?
-  state              String?
-  country            String?
-  timezone           String  @default("America/Mexico_City")
-  professionalLicense String?
-  signatureUrl       String?
-  logoUrl            String?
-  isActive           Boolean @default(true)
+  id               String   @id @default(uuid())
+  ownerId          String   @unique
+  name             String
+  slug             String   @unique
+  description      String?
+  phone            String?
+  address          String?
+  timezone         String   @default("America/Mexico_City")
+  currency         String   @default("MXN")
+  bufferMinutes    Int      @default(0) // margen después de cada cita
+  minNoticeMinutes Int      @default(60) // anticipación mínima de la reserva pública
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  owner          User              @relation("BusinessOwner", fields: [ownerId], references: [id])
-  services       Service[]
-  schedules      BusinessSchedule[]
-  inventoryItems InventoryItem[]
-  finances       FinanceRecord[]
-  financeCategories FinanceCategory[]
-  bookings       Booking[]
-  featureFlags   FeatureFlag[]
-  auditLogs      AuditLog[]
-  clients        Client[]
-  clientFiles   ClientFile[]
+  owner       User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  schedules   BusinessSchedule[]
+  clients     Client[]
+  items       Item[]
+  itemCosts   ItemCost[]
+  conversions UnitConversion[]
+  recipes     Recipe[]
+  recipeLines RecipeLine[]
+  bookings    Booking[]
+  sales       Sale[]
+  saleLines   SaleLine[]
+  payments    Payment[]
+  expenses    Expense[]
+  movements   StockMovement[]
 
   @@map("businesses")
 }
 
+// Horario en minutos desde medianoche, en la zona horaria del negocio.
 model BusinessSchedule {
-  id         String @id @default(uuid())
   businessId String
-  dayOfWeek  Int    // 0=Sunday, 1=Monday, ..., 6=Saturday
-  startTime  String // "09:00"
-  endTime    String // "18:00"
-  breakStart String? // "13:00"
-  breakEnd   String? // "14:00"
-  isActive   Boolean @default(true)
+  dayOfWeek  Int // 0 = domingo … 6 = sábado
+  opensAt    Int
+  closesAt   Int
+  breakStart Int?
+  breakEnd   Int?
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  @@unique([businessId, dayOfWeek])
+  @@id([businessId, dayOfWeek])
   @@map("business_schedules")
 }
 
-// ─── Services ──────────────────────────────────────────────────
-
-model Service {
-  id              String  @id @default(uuid())
-  businessId      String
-  name            String
-  description     String? @db.Text
-  durationMinutes Int
-  price           Decimal @db.Decimal(10, 2)
-  isActive        Boolean @default(true)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  serviceMaterials ServiceMaterial[]
-  bookingServices  BookingService[]
-
-  @@map("services")
-}
-
-model ServiceMaterial {
-  id              String @id @default(uuid())
-  serviceId       String
-  inventoryItemId String
-  estimatedQty    Decimal @db.Decimal(10, 2)
-
-  service       Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
-
-  @@unique([serviceId, inventoryItemId])
-  @@map("service_materials")
-}
-
-// ─── Clients ──────────────────────────────────────────────────
-
 model Client {
-  id         String  @id @default(uuid())
+  id         String   @id @default(uuid())
   businessId String
-  userId     String? // optional link to a User account
-  firstName  String
-  lastName   String
+  name       String
   email      String?
   phone      String?
-  birthDate  DateTime?
-  notes      String? @db.Text
-  notesType  String? @default("Anotaciones") // "Anotaciones", "Seguimiento de Obra", "Evolución Médica", etc.
-  
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  notes      String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
-  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  bookings      Booking[]
-  prescriptions Prescription[]
-  files        ClientFile[]
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+  sales    Sale[]
 
+  @@unique([id, businessId])
+  @@unique([businessId, email])
   @@map("clients")
 }
 
-model ClientFile {
-  id          String   @id @default(uuid())
-  clientId    String
-  businessId  String
-  fileName    String
-  fileUrl     String
-  fileType    String   // "image", "pdf", "document"
-  fileSize    Int      // bytes
-  description String?
-  
-  uploadedAt DateTime @default(now())
+// ─── Catálogo: conceptos, costos y recetas ─────────────────────
 
-  client  Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+enum ItemKind {
+  MATERIAL
+  LABOR
+  EQUIPMENT
+  PRODUCT
+  SERVICE
+}
+
+// Todo lo que el negocio compra, trabaja o vende.
+model Item {
+  id              String   @id @default(uuid())
+  businessId      String
+  kind            ItemKind
+  name            String
+  description     String?
+  unit            String // unidad base: ml, g, pieza, hora…
+  tracksStock     Boolean  @default(false)
+  price           Decimal? @db.Decimal(14, 2) // precio de venta; null = no se vende
+  durationMinutes Int? // tiempo de agenda, distinto de las horas-hombre
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  costs       ItemCost[]
+  conversions UnitConversion[]
+  recipes     Recipe[]
+  usedIn      RecipeLine[]
+  bookings    Booking[]
+  saleLines   SaleLine[]
+  movements   StockMovement[]
+
+  @@unique([id, businessId])
+  @@unique([businessId, name])
+  @@map("items")
+}
+
+// Historial del costo por unidad base.
+model ItemCost {
+  id            String   @id @default(uuid())
+  businessId    String
+  itemId        String
+  unitCost      Decimal  @db.Decimal(18, 6)
+  effectiveFrom DateTime @default(now()) @db.Timestamptz(3)
+
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Cascade)
 
-  @@map("client_files")
+  @@index([itemId, effectiveFrom])
+  @@map("item_costs")
 }
 
-// ─── Bookings ──────────────────────────────────────────────────
-
-model Booking {
-  id         String        @id @default(uuid())
+// 1 unidad de compra = factor unidades base (1 frasco = 500 ml).
+model UnitConversion {
+  id         String  @id @default(uuid())
   businessId String
-  userId     String?
-  clientId   String?
-  startTime  DateTime
-  endTime    DateTime
-  status     BookingStatus @default(CONFIRMED)
-  notes      String?       @db.Text
+  itemId     String
+  unit       String
+  factor     Decimal @db.Decimal(18, 6)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Cascade)
 
-  business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user            User?            @relation(fields: [userId], references: [id])
-  client          Client?          @relation(fields: [clientId], references: [id])
-  bookingServices BookingService[]
-  payments        Payment[]
-  notifications   Notification[]
-  review          Review?
-
-  @@map("bookings")
+  @@unique([itemId, unit])
+  @@map("unit_conversions")
 }
+
+// Cada cambio crea una versión nueva; solo una está activa por concepto.
+model Recipe {
+  id         String   @id @default(uuid())
+  businessId String
+  itemId     String
+  version    Int
+  yieldQty   Decimal  @default(1) @db.Decimal(18, 6)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  business Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item     Item         @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Cascade)
+  lines    RecipeLine[]
+
+  @@unique([id, businessId])
+  @@unique([itemId, version])
+  @@map("recipes")
+}
+
+model RecipeLine {
+  id         String  @id @default(uuid())
+  businessId String
+  recipeId   String
+  itemId     String
+  quantity   Decimal @db.Decimal(18, 6) // cantidad útil, en unidad base
+  wastePct   Decimal @default(0) @db.Decimal(5, 2) // consumo = cantidad / (1 - merma)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  recipe   Recipe   @relation(fields: [recipeId, businessId], references: [id, businessId], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
+
+  @@unique([recipeId, itemId])
+  @@index([itemId])
+  @@map("recipe_lines")
+}
+
+// ─── Agenda ────────────────────────────────────────────────────
 
 enum BookingStatus {
-  PENDING
   CONFIRMED
-  IN_PROGRESS
   COMPLETED
   CANCELLED
   NO_SHOW
 }
 
-model BookingService {
-  id            String               @id @default(uuid())
-  bookingId     String
-  serviceId     String
-  price         Decimal              @db.Decimal(10, 2)
-  materialsUsed Json?                // actual materials consumed
-  notes         String?              @db.Text
-  status        BookingServiceStatus @default(PENDING)
+model Booking {
+  id           String        @id @default(uuid())
+  businessId   String
+  clientId     String
+  itemId       String
+  startsAt     DateTime      @db.Timestamptz(3)
+  endsAt       DateTime      @db.Timestamptz(3)
+  blockedUntil DateTime      @db.Timestamptz(3) // fin más el margen entre citas
+  price        Decimal       @db.Decimal(14, 2) // precio acordado al reservar
+  status       BookingStatus @default(CONFIRMED)
+  notes        String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client   @relation(fields: [clientId, businessId], references: [id, businessId], onDelete: Restrict)
+  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
+  sale     Sale?
 
-  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  service       Service        @relation(fields: [serviceId], references: [id])
-  prescriptions Prescription[]
-
-  @@map("booking_services")
+  @@unique([id, businessId])
+  @@index([businessId, startsAt])
+  @@index([clientId])
+  @@map("bookings")
 }
 
-enum BookingServiceStatus {
-  PENDING
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
+// ─── Ventas y dinero ───────────────────────────────────────────
+
+model Sale {
+  id         String   @id @default(uuid())
+  businessId String
+  clientId   String?
+  bookingId  String?
+  soldAt     DateTime @default(now()) @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client?    @relation(fields: [clientId, businessId], references: [id, businessId], onDelete: Restrict)
+  booking  Booking?   @relation(fields: [bookingId, businessId], references: [id, businessId], onDelete: Restrict)
+  lines    SaleLine[]
+  payments Payment[]
+
+  @@unique([id, businessId])
+  @@unique([bookingId, businessId])
+  @@index([businessId, soldAt])
+  @@map("sales")
 }
 
-// ─── Payments ──────────────────────────────────────────────────
+// Precio y costo quedan congelados al vender.
+model SaleLine {
+  id         String   @id @default(uuid())
+  businessId String
+  saleId     String
+  itemId     String
+  quantity   Decimal  @db.Decimal(18, 6)
+  unitPrice  Decimal  @db.Decimal(14, 2)
+  unitCost   Decimal? @db.Decimal(18, 6) // null = faltaba algún costo
 
-model Payment {
-  id              String        @id @default(uuid())
-  bookingId       String
-  amount          Decimal       @db.Decimal(10, 2)
-  currency        String        @default("MXN")
-  method          PaymentMethod
-  status          PaymentStatus @default(PENDING)
-  externalId      String?       // Stripe/MercadoPago payment ID
-  externalData    Json?
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale     Sale     @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-
-  @@map("payments")
+  @@index([saleId])
+  @@map("sale_lines")
 }
 
 enum PaymentMethod {
+  CASH
   CARD
   TRANSFER
-  CASH
-  OXXO
   OTHER
 }
 
-enum PaymentStatus {
-  PENDING
-  PROCESSING
-  COMPLETED
-  FAILED
-  REFUNDED
+model Payment {
+  id         String        @id @default(uuid())
+  businessId String
+  saleId     String
+  amount     Decimal       @db.Decimal(14, 2)
+  method     PaymentMethod
+  paidAt     DateTime      @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale     Sale     @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([businessId, paidAt])
+  @@index([saleId])
+  @@map("payments")
 }
 
-// ─── Inventory ─────────────────────────────────────────────────
-
-model InventoryItem {
-  id          String          @id @default(uuid())
-  businessId  String
-  name        String
-  description String?         @db.Text
-  category    InventoryCategory
-  quantity    Decimal         @db.Decimal(10, 2) @default(0)
-  minStock    Decimal         @db.Decimal(10, 2) @default(0)
-  unitPrice   Decimal         @db.Decimal(10, 2) @default(0)
-  unit        String          @default("unidad") // "unidad", "ml", "g", etc.
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  business          Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  movements         InventoryMovement[]
-  serviceMaterials  ServiceMaterial[]
-
-  @@map("inventory_items")
+// FIXED resta utilidad del periodo. INPUT son compras de insumos y sueldos: solo
+// afectan la caja, porque su costo ya entra en la utilidad por las recetas.
+enum ExpenseKind {
+  FIXED
+  INPUT
 }
 
-enum InventoryCategory {
-  TOOL
-  MATERIAL
-  CONSUMABLE
-  EQUIPMENT
-  OTHER
-}
+model Expense {
+  id         String      @id @default(uuid())
+  businessId String
+  kind       ExpenseKind
+  concept    String
+  amount     Decimal     @db.Decimal(14, 2)
+  spentAt    DateTime    @db.Timestamptz(3)
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
 
-model InventoryMovement {
-  id              String        @id @default(uuid())
-  inventoryItemId String
-  type            MovementType
-  quantity        Decimal       @db.Decimal(10, 2)
-  reason          String?
-  bookingServiceId String?
-  
-  createdAt DateTime @default(now())
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
-
-  @@map("inventory_movements")
+  @@index([businessId, spentAt])
+  @@map("expenses")
 }
 
 enum MovementType {
-  ENTRY
-  EXIT
+  PURCHASE
+  CONSUMPTION
+  WASTE
   ADJUSTMENT
 }
 
-// ─── Finances ──────────────────────────────────────────────────
-
-model FinanceCategory {
-  id        String  @id @default(uuid())
+model StockMovement {
+  id         String       @id @default(uuid())
   businessId String
-  name      String
-  icon      String?
-  type      FinanceType
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  financeRecords FinanceRecord[]
-
-  @@unique([businessId, name])
-  @@map("finance_categories")
-}
-
-model FinanceRecord {
-  id           String        @id @default(uuid())
-  businessId   String
-  type         FinanceType
-  concept      String
-  categoryId   String?
-  amount       Decimal       @db.Decimal(10, 2)
-  status       FinanceStatus @default(PENDING)
-  isRecurring  Boolean       @default(false)
-  recurrenceRule String?
-  date         DateTime
-  notes        String?       @db.Text
-  bookingId    String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  category        FinanceCategory? @relation(fields: [categoryId], references: [id])
-
-  @@map("finance_records")
-}
-
-enum FinanceType {
-  INCOME
-  EXPENSE
-}
-
-enum FinanceStatus {
-  PENDING    // Por cobrar / Por pagar
-  COMPLETED  // Recibido / Pagado
-  CANCELLED
-}
-
-// ─── Prescriptions ─────────────────────────────────────────────
-
-model Prescription {
-  id                  String @id @default(uuid())
-  bookingServiceId    String
-  clientId            String
-  content             String @db.Text // prescription text / medications / notes
-  professionalLicense String?
-  diagnosis           String? @db.Text
-
-  createdAt DateTime @default(now())
-
-  bookingService BookingService @relation(fields: [bookingServiceId], references: [id], onDelete: Cascade)
-  client        Client          @relation(fields: [clientId], references: [id])
-
-  @@map("prescriptions")
-}
-
-// ─── Reviews ───────────────────────────────────────────────────
-
-model Review {
-  id        String @id @default(uuid())
-  bookingId String @unique
-  userId    String
-  rating    Int    // 1-5
-  comment   String? @db.Text
-
-  createdAt DateTime @default(now())
-
-  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id])
-
-  @@map("reviews")
-}
-
-// ─── Notifications ─────────────────────────────────────────────
-
-model Notification {
-  id          String             @id @default(uuid())
-  bookingId   String?
-  userId      String
-  channel     NotificationChannel
-  type        NotificationType
-  title       String
-  body        String             @db.Text
-  scheduledAt DateTime
-  sentAt      DateTime?
-  status      NotificationStatus @default(PENDING)
-
-  createdAt DateTime @default(now())
-
-  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  user    User     @relation(fields: [userId], references: [id])
-
-  @@map("notifications")
-}
-
-enum NotificationChannel {
-  EMAIL
-  WHATSAPP
-  TELEGRAM
-}
-
-enum NotificationType {
-  REMINDER_24H
-  REMINDER_12H
-  REMINDER_4H
-  REMINDER_1H
-  BOOKING_CONFIRMATION
-  PAYMENT_CONFIRMATION
-  SERVICE_COMPLETED
-  REVIEW_REQUEST
-}
-
-enum NotificationStatus {
-  PENDING
-  SENT
-  FAILED
-  CANCELLED
-}
-
-// ─── Audit Log ─────────────────────────────────────────────────
-
-model AuditLog {
-  id           String  @id @default(uuid())
-  businessId   String
-  actorId      String
-  action       String  // e.g., "CREATE", "UPDATE", "DELETE"
-  entityType   String  // e.g., "Service", "Booking", "InventoryItem"
-  entityId     String?
-  encryptedPayload String? @db.Text
-  ipAddress    String?
-  success      Boolean @default(true)
-
-  createdAt DateTime @default(now())
+  itemId     String
+  type       MovementType
+  quantity   Decimal      @db.Decimal(18, 6) // positivo entra, negativo sale
+  unitCost   Decimal?     @db.Decimal(18, 6)
+  reason     String?
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
 
-  @@index([businessId, createdAt])
-  @@index([entityType, entityId])
-  @@map("audit_logs")
-}
-
-// ─── Feature Flags ─────────────────────────────────────────────
-
-model FeatureFlag {
-  id         String  @id @default(uuid())
-  businessId String
-  feature    String  // e.g., "whatsapp", "ai_chat", "prescriptions"
-  enabled    Boolean @default(true)
-
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-
-  @@unique([businessId, feature])
-  @@map("feature_flags")
+  @@index([itemId, createdAt])
+  @@map("stock_movements")
 }

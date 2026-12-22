@@ -1,18 +1,15 @@
-version: '3.8'
-
+# Solo la base de datos, para desarrollo local.
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "3006:3000"
+  db:
+    image: postgres:16-alpine
     environment:
-      - NODE_ENV=production
-      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:m7Iyk8esxkW5mHNh@db.hehllbvrllxjlftuvora.supabase.co:5432/postgres}
-      - NEXTAUTH_URL=http://localhost:3006
-      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-changeme-in-production}
-    restart: unless-stopped
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: tensor
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
 
-# Nota: Usando Supabase como base de datos remota
-# No se requiere DB local con Supabase
+volumes:
+  db:
