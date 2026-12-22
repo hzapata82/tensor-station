@@ -68,18 +68,22 @@ async function insertBooking(business: Business, item: Bookable, clientId: strin
   const startsAt = toInstant(slot.date, parseClock(slot.time), business.timezone);
   const endsAt = new Date(startsAt.getTime() + item.durationMinutes * MINUTE);
   try {
-    return await prisma.booking.create({
-      data: {
-        businessId: business.id,
-        clientId,
-        itemId: item.id,
-        startsAt,
-        endsAt,
-        blockedUntil: new Date(endsAt.getTime() + business.bufferMinutes * MINUTE),
-        price: item.price,
-        notes: slot.notes,
-      },
-      include: { client: true, item: true },
+    return await prisma.$transaction(async (tx) => {
+      // Una a la vez por negocio: si no, varias inserciones traslapadas se esperan entre sí y la base las aborta.
+      await tx.$queryRaw`SELECT 1 FROM businesses WHERE id = ${business.id} FOR NO KEY UPDATE`;
+      return tx.booking.create({
+        data: {
+          businessId: business.id,
+          clientId,
+          itemId: item.id,
+          startsAt,
+          endsAt,
+          blockedUntil: new Date(endsAt.getTime() + business.bufferMinutes * MINUTE),
+          price: item.price,
+          notes: slot.notes,
+        },
+        include: { client: true, item: true },
+      });
     });
   } catch (error) {
     // La base decide: así tampoco se duplican dos solicitudes simultáneas.

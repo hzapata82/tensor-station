@@ -4,6 +4,7 @@
 # Vercel conserva el despliegue que ya estaba en línea.
 set -e
 if [ "$VERCEL_ENV" = "production" ]; then
+  : "${DATABASE_URL:?Falta en Vercel}" "${BETTER_AUTH_SECRET:?Falta en Vercel}" "${BETTER_AUTH_URL:?Falta en Vercel}"
   npx prisma migrate deploy
 fi
 npm run build

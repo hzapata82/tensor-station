@@ -55,11 +55,14 @@ describe("reservas", () => {
   it("de ocho solicitudes simultáneas para la misma hora solo entra una", async () => {
     const b = await newBusiness();
     const item = await sellable(b.id, "SERVICE", "Consulta", "500", "30");
-    const results = await Promise.allSettled(
-      Array.from({ length: 8 }, (_, n) => bookPublic(b, { ...person(n), itemId: item, date: day, time: "10:00" })),
-    );
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    for (const r of results) if (r.status === "rejected") expect(String(r.reason)).toMatch(/horario/);
+    // Varias rondas: un bloqueo mutuo en la base no aparece siempre a la primera.
+    for (const time of ["09:00", "10:00", "11:00", "12:00", "15:00"]) {
+      const results = await Promise.allSettled(
+        Array.from({ length: 8 }, (_, n) => bookPublic(b, { ...person(`${time.slice(0, 2)}-${n}`), itemId: item, date: day, time })),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      for (const r of results) if (r.status === "rejected") expect(String(r.reason)).toMatch(/horario/);
+    }
   });
 
   it("guarda los datos del cliente sin sobrescribir los que ya tenía", async () => {

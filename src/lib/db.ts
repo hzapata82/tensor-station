@@ -3,7 +3,8 @@ import { PrismaClient } from "../generated/prisma/client";
 
 function createClient() {
   const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error("Falta la variable DATABASE_URL");
+  // Compilar no consulta la base, así que las vistas previas pueden no tenerla.
+  if (!connectionString && process.env.NEXT_PHASE !== "phase-production-build") throw new Error("Falta la variable DATABASE_URL");
   return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
