@@ -20,7 +20,7 @@ export default async function DashboardPage() {
       orderBy: { startsAt: "asc" },
     }),
     getReport(businessId, dayRange(startOfMonth(today), today, timezone)),
-    prisma.item.count({ where: { businessId, kind: "SERVICE", isActive: true } }),
+    prisma.item.count({ where: { businessId, kind: "SERVICE", isActive: true, deletedAt: null } }),
     prisma.businessSchedule.count({ where: { businessId } }),
   ]);
   const stats = [
@@ -38,7 +38,7 @@ export default async function DashboardPage() {
       <div className="page-body">
         {services === 0 && (
           <p className="notice notice-warn">
-            Para recibir citas, <Link href="/dashboard/catalogo" className="link">agrega tu primer servicio</Link>.
+            Para recibir citas, <Link href="/dashboard/productos/nuevo" className="link">agrega tu primer servicio</Link>.
           </p>
         )}
         {days === 0 && (

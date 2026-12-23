@@ -20,7 +20,7 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
   const to = isoDate.safeParse(query.hasta).data ?? today;
   const [report, items, clients] = await Promise.all([
     getReport(businessId, dayRange(from, to, timezone)),
-    prisma.item.findMany({ where: { businessId, isActive: true, price: { not: null } }, orderBy: { name: "asc" } }),
+    prisma.item.findMany({ where: { businessId, isActive: true, deletedAt: null, kind: { in: ["PRODUCT", "SERVICE"] }, price: { not: null } }, orderBy: { name: "asc" } }),
     prisma.client.findMany({ where: { businessId }, orderBy: { name: "asc" } }),
   ]);
   const money = (value: { toString(): string }) => formatMoney(value, currency);
@@ -42,9 +42,11 @@ export default async function FinanzasPage({ searchParams }: { searchParams: Pro
           <section className="card panel" aria-label="Utilidad">
             <h3>Utilidad</h3>
             <p className="row between"><span>Ventas</span><span>{money(report.revenue)}</span></p>
+            {report.iva.gt(0) && <p className="row between"><span>IVA cobrado, que entregas al SAT</span><span>− {money(report.iva)}</span></p>}
             <p className="row between"><span>Costo de lo vendido</span><span>− {money(report.recipeCost)}</span></p>
             <p className="row between"><span>Gastos fijos</span><span>− {money(report.fixed)}</span></p>
             <p className="row between" style={{ borderTop: "1px solid var(--color-border)", marginTop: 8, paddingTop: 8 }}><strong>Ganaste</strong><strong>{money(report.profit)}</strong></p>
+            <p className="muted" style={{ marginTop: 8 }}>Antes de ISR.</p>
           </section>
           <section className="card panel" aria-label="Caja">
             <h3>Caja</h3>

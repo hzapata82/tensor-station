@@ -1,8 +1,12 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import type { Business } from "@/generated/prisma/client";
 import { auth } from "./auth";
 import { prisma } from "./db";
+
+/** Tasas como números, listas para calcular precios en el navegador. */
+export const businessTaxes = (b: Pick<Business, "ivaPct" | "isrBasis" | "isrPct">) => ({ ivaPct: Number(b.ivaPct), isrBasis: b.isrBasis, isrPct: Number(b.isrPct) });
 
 export const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
 

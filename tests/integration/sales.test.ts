@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { addDays, dayRange, localDate } from "@/lib/time";
 import { bookPublic, completeBooking } from "@/server/booking";
-import { setCost } from "@/server/catalog";
+import { saveProduct, saveSupply } from "@/server/catalog";
 import { addPayment, createExpense, createSale, getReport } from "@/server/sales";
-import { input, newBusiness, recipe, sellable } from "../helpers";
+import { input, newBusiness, product, recipe, sellable, unit } from "../helpers";
 
 const today = localDate(new Date(), "America/Mexico_City");
 const range = dayRange(today, today, "America/Mexico_City");
@@ -25,7 +25,7 @@ describe("de la reserva al ingreso", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
 
     // Un cambio posterior de costo no altera lo vendido.
-    await setCost(b.id, crema, { amount: "9" });
+    await saveSupply(b.id, crema, { kind: "MATERIAL", name: "Crema", unitId: await unit(b.id, "ml"), amount: "9", quantity: "1" });
     const report = await getReport(b.id, range);
     expect([report.revenue, report.recipeCost, report.profit, report.cashIn, report.receivable].map(Number)).toEqual([600, 100, 500, 200, 400]);
   });
@@ -56,4 +56,14 @@ it("avisa cuando una venta no tiene costo completo", async () => {
   const report = await getReport(b.id, range);
   expect(report.missingCost).toBe(1);
   expect((await prisma.saleLine.findFirstOrThrow({ where: { businessId: b.id } })).unitCost).toBeNull();
+});
+
+it("el IVA incluido en el precio no cuenta como ganancia, y queda congelado en la venta", async () => {
+  const b = await newBusiness();
+  const values = product({ name: "Con IVA", unitId: await unit(b.id, "pza"), price: "116", chargesIva: true, costSource: "DIRECT", amount: "40" });
+  const item = await saveProduct(b.id, null, values);
+  await createSale(b.id, { itemId: item.id, quantity: "1", method: "CASH" });
+  await saveProduct(b.id, item.id, { ...values, chargesIva: false });
+  const report = await getReport(b.id, range);
+  expect([report.revenue, report.iva, report.profit].map(Number)).toEqual([116, 16, 60]);
 });

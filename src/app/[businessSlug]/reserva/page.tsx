@@ -29,7 +29,7 @@ export default async function ReservaPage({ params, searchParams }: Props) {
   if (!business) notFound();
   const query = await searchParams;
   const services = await prisma.item.findMany({
-    where: { businessId: business.id, kind: "SERVICE", isActive: true, price: { not: null }, durationMinutes: { not: null } },
+    where: { businessId: business.id, kind: "SERVICE", isActive: true, deletedAt: null, price: { not: null }, durationMinutes: { not: null } },
     orderBy: { name: "asc" },
   });
   const service = services.find((s) => s.id === query.servicio);

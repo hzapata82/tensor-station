@@ -3,9 +3,10 @@ import ActionForm from "@/components/ActionForm";
 import { Field } from "@/components/Field";
 import TopBar from "@/components/layout/TopBar";
 import PasswordForm from "@/components/PasswordForm";
+import TaxForm from "@/components/TaxForm";
 import TimezoneSelect from "@/components/TimezoneSelect";
 import { prisma } from "@/lib/db";
-import { requireBusiness } from "@/lib/session";
+import { businessTaxes, requireBusiness } from "@/lib/session";
 import { formatClock } from "@/lib/time";
 import { saveScheduleAction, updateSettingsAction } from "../actions";
 
@@ -20,7 +21,7 @@ export default async function AjustesPage() {
 
   return (
     <>
-      <TopBar title="Ajustes" subtitle="Tu negocio, horario y contraseña" />
+      <TopBar title="Ajustes" subtitle="Tu negocio, horario, impuestos y contraseña" />
       <div className="page-body split">
         <div>
           <section className="card panel">
@@ -49,6 +50,10 @@ export default async function AjustesPage() {
                 </table>
               </div>
             </ActionForm>
+          </section>
+          <section className="card panel">
+            <h3>Impuestos</h3>
+            <TaxForm taxes={businessTaxes(business)} />
           </section>
           <section className="card panel">
             <h3>Contraseña</h3>

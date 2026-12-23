@@ -17,24 +17,20 @@ const signUp = async (page: Page, business: string) => {
   return email;
 };
 
-async function addItem(page: Page, kind: string, name: string, unit: string, extra: { price?: string; minutes?: string; cost?: string }) {
-  await page.goto("/dashboard/catalogo");
-  await page.getByLabel("Tipo").selectOption({ label: kind });
-  await page.getByLabel("Nombre").fill(name);
-  await page.getByLabel("Unidad").fill(unit);
-  if (extra.price) await page.getByLabel("Precio de venta").fill(extra.price);
-  if (extra.minutes) await page.getByLabel("Duración de la cita").fill(extra.minutes);
-  await page.getByRole("button", { name: "Agregar", exact: true }).click();
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-  if (extra.cost) {
-    await page.getByLabel(/^Costo/).fill(extra.cost);
-    await page.getByRole("button", { name: "Guardar costo" }).click();
-    await expect(page.getByText("Costo actualizado")).toBeVisible();
-  }
+/** Llena la ventana de insumo que ya está abierta. */
+async function fillSupply(page: Page, kind: string, name: string, amount: string, quantity: string, unit: string) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(kind, { exact: true }).click();
+  await dialog.getByLabel("Nombre").fill(name);
+  await dialog.getByLabel("Pago ($)").fill(amount);
+  await dialog.getByLabel("Por", { exact: true }).fill(quantity);
+  await dialog.getByRole("combobox", { name: /^Unidad/ }).selectOption({ label: unit });
+  await dialog.getByRole("button", { name: "Guardar insumo" }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 test("el panel exige iniciar sesión", async ({ page }) => {
-  for (const path of ["", "/agenda", "/catalogo", "/clientes", "/finanzas", "/ajustes"]) {
+  for (const path of ["", "/agenda", "/insumos", "/unidades", "/productos", "/productos/nuevo", "/clientes", "/finanzas", "/ajustes"]) {
     await page.goto(`/dashboard${path}`);
     await expect(page).toHaveURL(/\/entrar$/);
   }
@@ -46,17 +42,33 @@ test("de crear la cuenta a ver la ganancia de una cita", async ({ page, browser 
   const business = `Estética ${crypto.randomUUID().slice(0, 8)}`;
   const email = await signUp(page, business);
 
-  await addItem(page, "Material o consumible", "Crema", "ml", { cost: "2" });
-  await addItem(page, "Hora-hombre", "Hora de esteticista", "hora", { cost: "150" });
-  await addItem(page, "Servicio", "Limpieza facial", "servicio", { price: "600", minutes: "60" });
-  for (const [item, quantity, waste] of [["Crema (ml)", "30", "10"], ["Hora de esteticista (hora)", "1", "0"]]) {
-    await page.getByRole("button", { name: "Agregar insumo" }).click();
-    await page.getByRole("combobox", { name: /^Insumo/ }).last().selectOption({ label: item });
-    await page.getByLabel("Cantidad").last().fill(quantity);
-    await page.getByLabel("Merma %").last().fill(waste);
-  }
-  await page.getByRole("button", { name: "Guardar receta" }).click();
-  await expect(page.getByText("Margen: 63.9%")).toBeVisible(); // 600 - 66.67 - 150
+  await page.goto("/dashboard/insumos");
+  await page.getByRole("button", { name: "Nuevo insumo" }).click();
+  await fillSupply(page, "Material", "Crema", "1000", "0.5", "Litro");
+  await expect(page.getByRole("row", { name: /Crema/ })).toContainText("$1,000.00 por 0.5 L");
+
+  // Todo el servicio en una pantalla, incluido un insumo que faltaba.
+  await page.goto("/dashboard/productos/nuevo");
+  await page.getByLabel("Nombre").fill("Limpieza facial");
+  await page.getByLabel("Duración (minutos)").fill("60");
+  await page.getByRole("button", { name: "Agregar insumo" }).click();
+  const first = page.getByRole("group", { name: "Insumo 1" });
+  await first.getByRole("combobox", { name: /^Insumo/ }).selectOption({ label: "Crema" });
+  await first.getByLabel("Cantidad").fill("30");
+  await first.getByRole("combobox", { name: /^Unidad/ }).selectOption({ label: "Mililitro" });
+  await first.getByLabel("Merma %").fill("10");
+  await expect(first).toContainText("$66.67");
+  await page.getByRole("button", { name: "Crear insumo nuevo" }).click();
+  await fillSupply(page, "Mano de obra", "Hora de esteticista", "24000", "160", "Hora");
+  const second = page.getByRole("group", { name: "Insumo 2" });
+  await expect(second.getByRole("combobox", { name: /^Insumo/ }).locator("option:checked")).toHaveText("Hora de esteticista");
+  await second.getByLabel("Cantidad").fill("1");
+  await page.getByLabel("Margen deseado %").fill("50");
+  await expect(page.getByLabel("Precio de venta ($)")).toHaveValue("433.34"); // 216.67 / 0.5
+  await page.getByLabel("Precio de venta ($)").fill("600");
+  await expect(page.getByRole("group", { name: "Desglose del precio" })).toContainText("$383.33 (63.9%)");
+  await page.getByRole("button", { name: "Guardar servicio" }).click();
+  await expect(page.getByRole("row", { name: /Limpieza facial/ })).toContainText("$383.33 (63.9%)");
 
   // Una clienta sin cuenta reserva desde el enlace público.
   const slug = business.toLowerCase().replace("é", "e").replace(" ", "-");
@@ -141,10 +153,72 @@ test("limita los intentos seguidos de adivinar una contraseña", async ({ reques
 
 test("todas las páginas del menú abren con una cuenta nueva", async ({ page }) => {
   await signUp(page, "Menú");
-  for (const name of ["Catálogo y recetas", "Agenda", "Clientes", "Finanzas", "Ajustes", "Panel principal"]) {
+  for (const name of ["Insumos", "Productos y servicios", "Agenda", "Clientes", "Finanzas", "Ajustes", "Panel principal"]) {
     const menu = page.getByRole("button", { name: "Abrir menú" });
     if (await menu.isVisible()) await menu.click();
     await page.getByRole("navigation").getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
   }
+});
+
+test("precio con impuestos, edición y borrado de un producto", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await signUp(page, "Panadería");
+  await page.goto("/dashboard/productos/nuevo");
+  await page.getByText("Producto", { exact: true }).click();
+  await page.getByLabel("Nombre").fill("Pan");
+  await page.getByRole("button", { name: "Crear insumo nuevo" }).click();
+  await fillSupply(page, "Material", "Harina", "600", "10", "Kilogramo");
+  await page.getByLabel("Cantidad", { exact: true }).fill("10");
+  await page.getByLabel(/^¿Cuánto sale/).fill("10"); // $60 por pieza
+  await page.getByLabel("Margen deseado %").fill("40");
+  await page.getByLabel(/El precio incluye IVA/).check();
+  await page.getByLabel(/Considerar ISR/).check();
+  const taxes = page.getByRole("dialog", { name: "Mis impuestos" });
+  await taxes.getByRole("combobox").selectOption({ label: "Un porcentaje de mi ganancia" });
+  await taxes.getByLabel("ISR %").fill("30");
+  await taxes.getByRole("button", { name: "Guardar impuestos" }).click();
+  await expect(page.getByLabel("Precio de venta ($)")).toHaveValue("162.40");
+  await page.getByRole("button", { name: "Guardar producto" }).click();
+
+  // Al subir el costo, la lista avisa que ya no alcanza el margen.
+  await expect(page.getByRole("row", { name: /Pan/ })).toContainText("$56.00 (40.0%)");
+  await page.goto("/dashboard/insumos");
+  await page.getByRole("button", { name: "Borrar" }).click();
+  await expect(page.getByText("No se puede borrar: es parte de Pan")).toBeVisible();
+  await page.getByRole("button", { name: "Editar" }).click();
+  await page.getByRole("dialog").getByLabel("Pago ($)").fill("900");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/dashboard/productos");
+  await expect(page.getByText("Querías 40%")).toBeVisible();
+
+  await page.getByRole("link", { name: "Editar Pan" }).click();
+  await expect(page.getByLabel("Precio de venta ($)")).toHaveValue("162.4");
+  await page.getByRole("button", { name: "Usar este precio" }).click();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("row", { name: /Pan/ })).toContainText("(40.0%)");
+  await page.getByRole("link", { name: "Editar Pan" }).click();
+  await page.getByRole("button", { name: "Borrar" }).click();
+  await expect(page.getByText("Aún no tienes productos ni servicios")).toBeVisible();
+});
+
+test("las unidades se crean, editan y borran desde su lista", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await signUp(page, "Unidades");
+  await page.goto("/dashboard/unidades");
+  await page.getByRole("button", { name: "Nueva unidad" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre").fill("Costal");
+  await dialog.getByLabel("Abreviatura").fill("costal");
+  await dialog.getByRole("combobox").selectOption({ label: "Sí, a kilogramo" });
+  await dialog.getByLabel(/^1 costal/).fill("25");
+  await dialog.getByRole("button", { name: "Guardar unidad" }).click();
+  const row = page.getByRole("row", { name: /Costal/ });
+  await expect(row).toContainText("25,000 g");
+  await row.getByRole("button", { name: "Editar" }).click();
+  await dialog.getByLabel("Nombre").fill("Bulto");
+  await dialog.getByRole("button", { name: "Guardar unidad" }).click();
+  await page.getByRole("row", { name: /Bulto/ }).getByRole("button", { name: "Borrar" }).click();
+  await expect(page.getByRole("row", { name: /Bulto/ })).toHaveCount(0);
 });

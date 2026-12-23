@@ -14,7 +14,7 @@ const MINUTE = 60_000;
 type Bookable = Item & { price: NonNullable<Item["price"]>; durationMinutes: number };
 
 export async function getBookable(businessId: string, itemId: string): Promise<Bookable> {
-  const item = await prisma.item.findFirst({ where: { id: itemId, businessId, kind: "SERVICE", isActive: true } });
+  const item = await prisma.item.findFirst({ where: { id: itemId, businessId, kind: "SERVICE", isActive: true, deletedAt: null } });
   if (!item || item.price === null || item.durationMinutes === null) throw new UserError("Ese servicio no está disponible");
   return item as Bookable;
 }

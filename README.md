@@ -3,7 +3,9 @@
 Agenda, clientes, costos y finanzas para profesionales independientes.
 
 - **Reservas:** cada negocio tiene un enlace público (`/mi-negocio/reserva`) que ofrece solo horas libres.
-- **Catálogo y recetas:** materiales, horas-hombre, equipo, productos y servicios comparten un mismo modelo. Una receta combina insumos con cantidades y merma, y puede usar otras recetas.
+- **Insumos:** materiales, horas-hombre y equipo, siempre con su costo tal como se paga ($500 por 25 kg).
+- **Productos y servicios:** en una sola pantalla, lo que se vende, su receta (insumos con cantidades y merma, u otras recetas) y su precio. El precio se sugiere por margen, con IVA e ISR opcionales.
+- **Unidades:** una lista por negocio con equivalencias; se puede comprar en kilogramos y usar en gramos.
 - **Ventas y finanzas:** terminar una cita registra su venta con precio y costo congelados. La utilidad y la caja se reportan por separado.
 
 Todavía no incluye control de existencias, pagos en línea, WhatsApp ni asistente de IA.
