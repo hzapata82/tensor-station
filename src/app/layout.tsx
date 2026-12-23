@@ -6,7 +6,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Tensor Station", template: "%s · Tensor Station" },
-  description: "Agenda, clientes, costos y finanzas para profesionales independientes.",
+  description: "Ventas, clientes, costos, agenda y finanzas para negocios que venden productos, servicios o ambos.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

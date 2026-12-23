@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type ItemKind, type PrismaClient } from "@/generated/prisma/client";
 import { UserError } from "@/lib/errors";
 
 const Decimal = Prisma.Decimal;
@@ -55,19 +55,23 @@ export function unitCosts(nodes: CostNode[]): Map<string, Decimal | null> {
   return done;
 }
 
-export async function loadCosts(db: Db, businessId: string) {
-  const items = await db.item.findMany({
+const one = new Decimal(1);
+
+const loadItems = (db: Db, businessId: string) =>
+  db.item.findMany({
     where: { businessId },
     select: {
       id: true,
       name: true,
-      unit: { select: { factor: true } },
+      kind: true,
+      unit: { select: { factor: true, symbol: true } },
       costs: { where: { effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: "desc" }, take: 1 },
-      recipes: { where: { isActive: true }, include: { lines: { include: { unit: { select: { factor: true } } } } } },
+      recipes: { where: { isActive: true }, include: { lines: { include: { unit: { select: { factor: true, symbol: true } } } } } },
     },
   });
-  const one = new Decimal(1);
-  return unitCosts(
+
+const costsOf = (items: Awaited<ReturnType<typeof loadItems>>) =>
+  unitCosts(
     items.map((i) => ({
       id: i.id,
       name: i.name,
@@ -76,4 +80,37 @@ export async function loadCosts(db: Db, businessId: string) {
       recipe: i.recipes[0] && { yieldQty: i.recipes[0].yieldQty, lines: i.recipes[0].lines.map((l) => ({ ...l, factor: l.unit?.factor ?? one })) },
     })),
   );
+
+export const loadCosts = async (db: Db, businessId: string) => costsOf(await loadItems(db, businessId));
+
+export interface CostPart {
+  kind: ItemKind;
+  name: string;
+  unit: string | null;
+  quantity: Decimal;
+  unitCost: Decimal | null;
+}
+
+/** Costo por unidad y de qué se compone. Sin receta, el desglose queda vacío. */
+export async function loadCostSheet(db: Db, businessId: string) {
+  const items = await loadItems(db, businessId);
+  const costs = costsOf(items);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return (itemId: string, quantity: Decimal): { unitCost: Decimal | null; parts: CostPart[] } => {
+    const recipe = byId.get(itemId)?.recipes[0];
+    return {
+      unitCost: costs.get(itemId) ?? null,
+      parts: (recipe?.lines ?? []).map((line) => {
+        const { kind, name, unit } = byId.get(line.itemId)!;
+        return {
+          kind,
+          name,
+          unit: (line.unit ?? unit)?.symbol ?? null,
+          quantity: consumed(line.quantity, line.wastePct).div(recipe!.yieldQty).times(quantity),
+          // El costo del insumo, expresado en la unidad que usa la receta.
+          unitCost: costs.get(line.itemId)?.times(line.unit?.factor ?? one).div(unit?.factor ?? one) ?? null,
+        };
+      }),
+    };
+  };
 }

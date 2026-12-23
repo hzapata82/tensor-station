@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { isDuplicate, UserError } from "@/lib/errors";
-import { decimal, id, money, optional, optionalText, requiredText } from "@/lib/schemas";
+import { decimal, id, minutes, money, optional, optionalText, requiredText } from "@/lib/schemas";
 import { loadCosts } from "./costing";
 import { lockBusiness } from "./units";
 
@@ -99,7 +99,7 @@ export const productInput = z
     name: requiredText("el nombre"),
     description: optionalText,
     unitId: optional(id),
-    durationMinutes: optional(z.coerce.number<string>("Revisa la duración").int("Revisa la duración").min(5, "La duración mínima es de 5 minutos").max(720, "La duración máxima es de 12 horas")),
+    durationMinutes: optional(minutes("la duración", 5, 720)), // solo si se reserva con cita
     price: optional(money("el precio")),
     marginPct: optional(decimal("el margen", { max: 99, places: 2 })),
     chargesIva: z.boolean(),
@@ -112,7 +112,6 @@ export const productInput = z
     amount: optional(money("cuánto te cuesta")),
     quantity: optional(decimal("la cantidad que recibes", { exclusive: true })),
   })
-  .refine((v) => v.kind !== "SERVICE" || v.durationMinutes !== null, "Escribe cuánto dura el servicio")
   .refine((v) => v.kind !== "SERVICE" || v.price !== null, "Escribe el precio de venta")
   .refine((v) => v.kind !== "PRODUCT" || v.unitId !== null, "Selecciona la unidad en que lo vendes")
   .refine((v) => v.costSource !== "DIRECT" || v.amount !== null, "Escribe cuánto te cuesta");

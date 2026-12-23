@@ -34,11 +34,12 @@ Todo lo que el negocio compra, trabaja o vende es un `Item`. Su tipo decide dón
 | Sección | Tipos | Qué exige |
 | --- | --- | --- |
 | Insumos | Material, mano de obra, equipo | Nombre, unidad y costo |
-| Productos y servicios | Producto, servicio | Nombre, y unidad (producto) o duración y precio (servicio) |
+| Productos y servicios | Producto, servicio | Nombre, y unidad (producto) o precio (servicio) |
 
 - `ItemCost` guarda cada costo como se pagó: un monto por una cantidad. Los costos anteriores de un insumo se conservan como historial.
 - `Recipe` y `RecipeLine` forman la receta de un producto o servicio. Cada línea lleva cantidad, unidad y merma. Un producto puede ser parte de otra receta.
 - Al cambiar una receta se crea una versión nueva; solo una está activa.
+- Un servicio con duración se puede reservar con cita. Sin ella solo se vende, como un flete.
 - Un producto o servicio obtiene su costo de la receta o de un costo capturado, nunca de ambos.
 
 ### Unidades
@@ -53,11 +54,16 @@ Todo lo que el negocio compra, trabaja o vende es un `Item`. Su tipo decide dón
 
 Insumos, productos, servicios y unidades se marcan con `deletedAt`. Dejan de aparecer y liberan su nombre, pero las ventas y citas anteriores no cambian. No se puede borrar algo que forma parte de una receta activa, ni una unidad en uso.
 
-### Dinero
+### Ventas y dinero
 
-- `Sale` y `SaleLine` congelan precio, costo e IVA al vender. Cambiar un costo después no altera ventas anteriores.
+La venta es el registro central. Puede llevar varios productos y servicios; el cliente y la cita son opcionales.
+
+- `SaleLine` congela precio, costo e IVA al vender, y `SaleLineCost` copia de qué se compone ese costo según la receta. Cambiar un costo o una receta después no altera ventas anteriores.
+- Si faltaba un costo, se puede volver a calcular desde el detalle de la venta. Solo cambian las líneas que no tenían.
 - `Payment` registra cobros, que pueden ser parciales.
-- `Expense` distingue gastos fijos de compras de insumos y sueldos.
+- `Expense` distingue gastos fijos (`FIXED`), compras de insumos y sueldos (`INPUT`), y gastos propios de una venta (`SALE`), como un envío o una comisión. Estos últimos cuentan en la fecha de la venta.
+- Una venta cancelada se conserva a la vista, pero sale de todos los totales junto con sus cobros y gastos. Su cita queda libre para otra venta.
+- El desglose de las ventas anteriores a esta función se reconstruyó en la migración `ventas`, solo cuando la suma coincidía con el costo guardado.
 
 ### Reservado o sin uso
 
@@ -91,14 +97,16 @@ Si el precio incluye IVA, se agrega al final. Las tasas se configuran por negoci
 ### Finanzas (`getReport` en `src/server/sales.ts`)
 
 ```
-utilidad   = ventas − IVA − costo de lo vendido − gastos fijos
+utilidad   = ventas − IVA − costo de lo vendido − gastos de cada venta − gastos fijos
 caja       = cobros − todos los gastos
-por cobrar = saldo de todas las ventas
+por cobrar = saldo de todas las ventas vigentes
 ```
 
 Las compras de insumos y los sueldos solo afectan la caja, porque su costo ya entra en la utilidad por las recetas. Las ventas sin costo conocido se cuentan aparte para avisar que la utilidad está incompleta.
 
 ## Agenda
+
+Una cita ocupa tiempo; no es una venta. Puede ser de un servicio o de otro asunto, como una visita para cotizar. Se termina sin venta, o se registra su venta con el cliente, el servicio y el precio ya puestos.
 
 - El enlace público ofrece horas cada 30 minutos dentro del horario, hasta 90 días adelante, respetando descansos, anticipación mínima y margen entre citas.
 - Quien ya tiene 3 citas pendientes no puede reservar otra en línea.

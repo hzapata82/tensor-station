@@ -119,6 +119,7 @@ model Business {
   saleLines   SaleLine[]
   payments    Payment[]
   expenses    Expense[]
+  lineCosts   SaleLineCost[]
   movements   StockMovement[]
 
   @@map("businesses")
@@ -209,7 +210,7 @@ model Item {
   marginPct       Decimal?  @db.Decimal(5, 2) // margen deseado sobre el precio sin IVA
   chargesIva      Boolean   @default(false) // el precio incluye IVA
   considersIsr    Boolean   @default(false) // el precio sugerido descuenta ISR
-  durationMinutes Int? // tiempo de agenda, distinto de las horas-hombre
+  durationMinutes Int? // tiempo de agenda, distinto de las horas-hombre; null = no se reserva con cita
   isActive        Boolean   @default(true) // false = pausado: no se vende ni se reserva
   deletedAt       DateTime? @db.Timestamptz(3) // se conserva porque ventas y citas lo citan
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
@@ -313,11 +314,12 @@ model Booking {
   id           String        @id @default(uuid())
   businessId   String
   clientId     String
-  itemId       String
+  itemId       String? // servicio reservado; null = visita, llamada u otro asunto
+  subject      String? // asunto, cuando no hay servicio
   startsAt     DateTime      @db.Timestamptz(3)
   endsAt       DateTime      @db.Timestamptz(3)
   blockedUntil DateTime      @db.Timestamptz(3) // fin más el margen entre citas
-  price        Decimal       @db.Decimal(14, 2) // precio acordado al reservar
+  price        Decimal?      @db.Decimal(14, 2) // precio acordado al reservar
   status       BookingStatus @default(CONFIRMED)
   notes        String?
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
@@ -325,7 +327,7 @@ model Booking {
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   client   Client   @relation(fields: [clientId, businessId], references: [id, businessId], onDelete: Restrict)
-  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
+  item     Item?    @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
   sale     Sale?
 
   @@unique([id, businessId])
@@ -336,19 +338,23 @@ model Booking {
 
 // ─── Ventas y dinero ───────────────────────────────────────────
 
+// Registro central: uno o varios productos y servicios. El cliente y la cita son opcionales.
 model Sale {
-  id         String   @id @default(uuid())
-  businessId String
-  clientId   String?
-  bookingId  String?
-  soldAt     DateTime @default(now()) @db.Timestamptz(3)
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  id          String    @id @default(uuid())
+  businessId  String
+  clientId    String?
+  bookingId   String?
+  notes       String?
+  soldAt      DateTime  @default(now()) @db.Timestamptz(3)
+  cancelledAt DateTime? @db.Timestamptz(3) // cancelada: no cuenta en ningún total
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
   client   Client?    @relation(fields: [clientId, businessId], references: [id, businessId], onDelete: Restrict)
   booking  Booking?   @relation(fields: [bookingId, businessId], references: [id, businessId], onDelete: Restrict)
   lines    SaleLine[]
   payments Payment[]
+  expenses Expense[]
 
   @@unique([id, businessId])
   @@unique([bookingId, businessId])
@@ -367,12 +373,32 @@ model SaleLine {
   unitCost   Decimal? @db.Decimal(18, 6) // null = faltaba algún costo
   ivaPct     Decimal  @default(0) @db.Decimal(5, 2) // IVA incluido en unitPrice
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  sale     Sale     @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Cascade)
-  item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale     Sale           @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Cascade)
+  item     Item           @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
+  costs    SaleLineCost[]
 
+  @@unique([id, businessId])
   @@index([saleId])
   @@map("sale_lines")
+}
+
+// De qué se compone el costo de una línea, copiado de la receta al vender.
+model SaleLineCost {
+  id         String   @id @default(uuid())
+  businessId String
+  saleLineId String
+  kind       ItemKind
+  name       String
+  unit       String? // abreviatura; null = se cuenta por servicio
+  quantity   Decimal  @db.Decimal(18, 6) // consumo de toda la línea, con merma
+  unitCost   Decimal? @db.Decimal(18, 6) // null = no se conocía
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  line     SaleLine @relation(fields: [saleLineId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([saleLineId])
+  @@map("sale_line_costs")
 }
 
 enum PaymentMethod {
@@ -399,15 +425,18 @@ model Payment {
 }
 
 // FIXED resta utilidad del periodo. INPUT son compras de insumos y sueldos: solo
-// afectan la caja, porque su costo ya entra en la utilidad por las recetas.
+// afectan la caja, porque su costo ya entra en la utilidad por las recetas. SALE es un
+// gasto propio de una venta, como un envío o una comisión: resta utilidad y lleva saleId.
 enum ExpenseKind {
   FIXED
   INPUT
+  SALE
 }
 
 model Expense {
   id         String      @id @default(uuid())
   businessId String
+  saleId     String?
   kind       ExpenseKind
   concept    String
   amount     Decimal     @db.Decimal(14, 2)
@@ -415,8 +444,10 @@ model Expense {
   createdAt  DateTime    @default(now()) @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale     Sale?    @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Restrict)
 
   @@index([businessId, spentAt])
+  @@index([saleId])
   @@map("expenses")
 }
 

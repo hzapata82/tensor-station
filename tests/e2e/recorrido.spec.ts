@@ -30,7 +30,7 @@ async function fillSupply(page: Page, kind: string, name: string, amount: string
 }
 
 test("el panel exige iniciar sesión", async ({ page }) => {
-  for (const path of ["", "/agenda", "/insumos", "/unidades", "/productos", "/productos/nuevo", "/clientes", "/finanzas", "/ajustes"]) {
+  for (const path of ["", "/agenda", "/insumos", "/unidades", "/productos", "/productos/nuevo", "/ventas", "/ventas/nueva", "/clientes", "/finanzas", "/ajustes"]) {
     await page.goto(`/dashboard${path}`);
     await expect(page).toHaveURL(/\/entrar$/);
   }
@@ -50,6 +50,7 @@ test("de crear la cuenta a ver la ganancia de una cita", async ({ page, browser 
   // Todo el servicio en una pantalla, incluido un insumo que faltaba.
   await page.goto("/dashboard/productos/nuevo");
   await page.getByLabel("Nombre").fill("Limpieza facial");
+  await page.getByLabel("Se reserva con cita").check();
   await page.getByLabel("Duración (minutos)").fill("60");
   await page.getByRole("button", { name: "Agregar insumo" }).click();
   const first = page.getByRole("group", { name: "Insumo 1" });
@@ -96,15 +97,27 @@ test("de crear la cuenta a ver la ganancia de una cita", async ({ page, browser 
 
   await page.goto(`/dashboard/agenda?semana=${new URL(slotUrl).searchParams.get("fecha")}`);
   await expect(page.getByText("10:00–11:00")).toBeVisible();
-  await page.getByText("Terminar o cancelar").click();
-  await page.getByLabel("Cobrado ahora").fill("200");
-  await page.getByRole("button", { name: "Terminar y registrar venta" }).click();
+  await page.getByRole("link", { name: "Registrar venta" }).click();
+  // La cita ya trae cliente, servicio y precio.
+  await expect(page.getByRole("region", { name: "Resumen" })).toContainText("$383.33");
+  await page.getByText("Una parte", { exact: true }).click();
+  await page.getByLabel("Cuánto te pagaron ($)").fill("200");
+  await page.getByRole("button", { name: "Guardar venta" }).click();
+
+  // El detalle muestra de dónde sale cada costo.
+  await expect(page.getByRole("region", { name: "Ganancia" })).toContainText("$383.33 (63.9%)");
+  await expect(page.getByRole("row", { name: /Crema/ })).toContainText("$66.67");
+  await expect(page.getByRole("row", { name: /Hora de esteticista/ })).toContainText("$150.00");
+  await expect(page.getByRole("region", { name: "Cobros" })).toContainText("$400.00");
+  await page.goto("/dashboard/agenda?semana=" + new URL(slotUrl).searchParams.get("fecha"));
   await expect(page.getByText("Terminada")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver venta" })).toBeVisible();
 
   await page.goto("/dashboard/finanzas");
   await expect(page.getByRole("region", { name: "Utilidad" })).toContainText("$383.33");
   await expect(page.getByRole("region", { name: "Caja" })).toContainText("$200.00");
-  await expect(page.getByText("Debe $400.00")).toBeVisible();
+  await page.getByRole("link", { name: "Ver quién" }).click();
+  await expect(page.getByRole("row", { name: /Ana Prueba/ })).toContainText("Debe $400.00");
 
   // Otro negocio no ve ni abre nada de este.
   await page.goto("/dashboard/clientes");
@@ -153,7 +166,7 @@ test("limita los intentos seguidos de adivinar una contraseña", async ({ reques
 
 test("todas las páginas del menú abren con una cuenta nueva", async ({ page }) => {
   await signUp(page, "Menú");
-  for (const name of ["Insumos", "Productos y servicios", "Agenda", "Clientes", "Finanzas", "Ajustes", "Panel principal"]) {
+  for (const name of ["Ventas", "Clientes", "Productos y servicios", "Insumos", "Agenda", "Finanzas", "Ajustes", "Panel principal"]) {
     const menu = page.getByRole("button", { name: "Abrir menú" });
     if (await menu.isVisible()) await menu.click();
     await page.getByRole("navigation").getByRole("link", { name }).click();
@@ -221,4 +234,50 @@ test("las unidades se crean, editan y borran desde su lista", async ({ page }) =
   await dialog.getByRole("button", { name: "Guardar unidad" }).click();
   await page.getByRole("row", { name: /Bulto/ }).getByRole("button", { name: "Borrar" }).click();
   await expect(page.getByRole("row", { name: /Bulto/ })).toHaveCount(0);
+});
+
+test("vender sin cita: varios conceptos, cliente nuevo, gasto propio y cancelación", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await signUp(page, "Comercializadora");
+  for (const [kind, name, cost, price] of [["Producto", "Silla", "400", "1000"], ["Servicio", "Armado", "50", "200"]]) {
+    await page.goto("/dashboard/productos/nuevo");
+    await page.getByText(kind, { exact: true }).click();
+    await page.getByLabel("Nombre").fill(name);
+    await page.getByText("Ya sé cuánto me cuesta").click();
+    await page.getByLabel(kind === "Producto" ? "Pago ($)" : "Costo por servicio ($)").fill(cost);
+    await page.getByLabel("Precio de venta ($)").fill(price);
+    await page.getByRole("button", { name: `Guardar ${kind.toLowerCase()}` }).click();
+    await expect(page.getByRole("row", { name: new RegExp(name) })).toBeVisible();
+  }
+
+  await page.goto("/dashboard/ventas");
+  await page.getByRole("link", { name: "Nueva venta" }).click();
+  const first = page.getByRole("group", { name: "Renglón 1" });
+  await first.getByRole("combobox").selectOption({ label: "Silla" });
+  await first.getByLabel(/^Cant/).fill("2");
+  await first.getByLabel("Precio ($)").fill("900");
+  await page.getByRole("button", { name: "Agregar otro" }).click();
+  await page.getByRole("group", { name: "Renglón 2" }).getByRole("combobox").selectOption({ label: "Armado" });
+  await page.getByRole("combobox", { name: /^Cliente/ }).selectOption({ label: "Cliente nuevo" });
+  await page.getByLabel("Nombre del cliente").fill("Oficinas del Norte");
+  await expect(page.getByRole("region", { name: "Resumen" })).toContainText("$2,000.00");
+  await page.getByRole("button", { name: "Guardar venta" }).click();
+
+  const gain = page.getByRole("region", { name: "Ganancia" });
+  await expect(gain).toContainText("$1,150.00"); // 2000 − 850
+  await page.getByText("Agregar gasto").click();
+  await page.getByLabel("Concepto").fill("Envío");
+  await page.getByLabel("Monto ($)").fill("150");
+  await page.getByRole("button", { name: "Guardar gasto" }).click();
+  await expect(gain).toContainText("$1,000.00 (50.0%)");
+
+  // La ficha del cliente habla de ventas; las citas solo salen si tiene alguna.
+  await page.getByRole("link", { name: "Ver cliente" }).click();
+  await expect(page.getByRole("heading", { name: "Oficinas del Norte" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Citas" })).toHaveCount(0);
+  await page.getByRole("link", { name: "2 × Silla, Armado" }).click();
+  await page.getByRole("button", { name: "Cancelar venta" }).click();
+  await expect(page.getByText("No cuenta en tus ventas")).toBeVisible();
+  await page.goto("/dashboard/ventas?ver=productos");
+  await expect(page.getByRole("row", { name: /Silla/ })).toContainText("Cancelada");
 });

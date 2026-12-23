@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { createBusiness, saveSchedule } from "@/server/business";
 import { saveProduct, saveSupply } from "@/server/catalog";
 import { loadCosts } from "@/server/costing";
+import { createSale } from "@/server/sales";
 import { listUnits, saveUnit } from "@/server/units";
 
 /** Cada prueba crea su propio negocio, así que pueden correr a la vez. */
@@ -73,3 +74,11 @@ export async function recipe(businessId: string, itemId: string, yieldQty: strin
 }
 
 export const costOf = async (businessId: string, itemId: string) => (await loadCosts(prisma, businessId)).get(itemId) ?? null;
+
+type SaleInput = Parameters<typeof createSale>[1];
+
+/** Venta de un solo concepto a su precio de lista. */
+export async function sell(business: { id: string; timezone: string }, itemId: string, quantity = "1", values: Partial<SaleInput> = {}) {
+  const item = await prisma.item.findUniqueOrThrow({ where: { id: itemId } });
+  return createSale(business, { lines: [{ itemId, quantity, unitPrice: item.price!.toString() }], method: "CASH", ...values });
+}

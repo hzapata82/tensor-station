@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { paymentMethods } from "@/lib/labels";
 
 export function Field({ label, hint, ...props }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
@@ -21,9 +22,6 @@ export function Select({ label, children, ...props }: { label: string; children:
 
 export const PaymentMethodSelect = () => (
   <Select label="Forma de pago" name="method">
-    <option value="CASH">Efectivo</option>
-    <option value="CARD">Tarjeta</option>
-    <option value="TRANSFER">Transferencia</option>
-    <option value="OTHER">Otra</option>
+    {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
   </Select>
 );

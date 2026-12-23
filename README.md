@@ -1,6 +1,6 @@
 # Tensor Station
 
-Agenda, clientes, costos y finanzas para profesionales independientes. En línea: https://tensor-station.vercel.app
+Ventas, clientes, costos, agenda y finanzas para negocios que venden productos, servicios o ambos. En línea: https://tensor-station.vercel.app
 
 El modelo de datos, los cálculos y las decisiones técnicas están en [docs/arquitectura.md](docs/arquitectura.md).
 
@@ -8,8 +8,10 @@ El modelo de datos, los cálculos y las decisiones técnicas están en [docs/arq
 - **Insumos:** materiales, horas-hombre y equipo, siempre con su costo tal como se paga ($500 por 25 kg).
 - **Productos y servicios:** en una sola pantalla, lo que se vende, su receta (insumos con cantidades y merma, u otras recetas) y su precio. El precio se sugiere por margen, con IVA e ISR opcionales.
 - **Unidades:** una lista por negocio con equivalencias; se puede comprar en kilogramos y usar en gramos.
-- **Agenda y clientes:** citas de la semana, propias o reservadas en línea, y el historial de cada cliente.
-- **Ventas y finanzas:** terminar una cita registra su venta con precio, costo e IVA congelados. La utilidad y la caja se reportan por separado, y el IVA no cuenta como ganancia.
+- **Ventas:** cada venta reúne uno o varios productos y servicios, con cliente y cita opcionales. Su detalle muestra el costo de cada insumo, los gastos propios (envío, comisión), los cobros y cuánto dejó. Precio, costo e IVA quedan congelados al vender.
+- **Clientes:** datos, notas y lo que cada uno ha comprado y debe.
+- **Agenda:** citas propias o reservadas en línea, de un servicio o de cualquier otro asunto. Una cita solo genera una venta si se registra.
+- **Finanzas:** la utilidad y la caja se reportan por separado, y el IVA no cuenta como ganancia.
 - **Ajustes:** datos del negocio, horario, tasas de IVA e ISR y contraseña.
 
 Todavía no incluye control de existencias, pagos en línea, WhatsApp ni asistente de IA.

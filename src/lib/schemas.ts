@@ -30,6 +30,10 @@ export const decimal = (label: string, { min = 0, exclusive = false, max = 1e9, 
 
 export const money = (label: string, exclusive = false) => decimal(label, { places: 2, exclusive });
 
+/** Duración en minutos enteros. */
+export const minutes = (label: string, min: number, max: number) =>
+  z.coerce.number<string>(`Revisa ${label}`).int(`Revisa ${label}`).min(min, `Revisa ${label}: el mínimo es de ${min} minutos`).max(max, `Revisa ${label}: el máximo es de ${max / 60} horas`);
+
 /** Campo de formulario que puede quedar vacío. */
 export const optional = <T extends z.ZodType<unknown, string>>(schema: T) =>
   z
