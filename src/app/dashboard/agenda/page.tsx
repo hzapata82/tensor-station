@@ -30,7 +30,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       include: { client: true, item: true },
       orderBy: { startsAt: "asc" },
     }),
-    prisma.item.findMany({ where: { businessId, kind: "SERVICE", isActive: true }, orderBy: { name: "asc" } }),
+    prisma.item.findMany({ where: { businessId, kind: "SERVICE", isActive: true, deletedAt: null }, orderBy: { name: "asc" } }),
     prisma.client.findMany({ where: { businessId }, orderBy: { name: "asc" } }),
   ]);
 
@@ -90,7 +90,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         <section className="card panel">
           <h3>Nueva cita</h3>
           {services.length === 0 ? (
-            <p className="muted">Primero <Link href="/dashboard/catalogo" className="link">agrega un servicio</Link>.</p>
+            <p className="muted">Primero <Link href="/dashboard/productos/nuevo" className="link">agrega un servicio</Link>.</p>
           ) : (
             <ActionForm action={createBookingAction} submit="Agendar" reset>
               <Select label="Servicio" name="itemId">

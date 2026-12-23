@@ -8,6 +8,7 @@ import * as booking from "@/server/booking";
 import * as settings from "@/server/business";
 import * as catalog from "@/server/catalog";
 import * as sales from "@/server/sales";
+import * as units from "@/server/units";
 
 // Cada acción obtiene el negocio de la sesión. Los identificadores que llegan del
 // navegador solo sirven si pertenecen a ese negocio; lo comprueba src/server.
@@ -17,43 +18,72 @@ const fields = (data: FormData) => Object.fromEntries(data) as never;
 
 const refresh = () => revalidatePath("/dashboard", "layout");
 
-export async function createItemAction(data: FormData) {
+export async function saveUnitAction(unitId: string | null, data: FormData) {
   const { id } = await requireBusiness();
   return run(async () => {
-    const item = await catalog.createItem(id, fields(data));
+    await units.saveUnit(id, unitId, fields(data));
     refresh();
-    redirect(`/dashboard/catalogo/${item.id}`);
   });
 }
 
-export async function updateItemAction(itemId: string, data: FormData) {
+export async function deleteUnitAction(unitId: string) {
   const { id } = await requireBusiness();
   return run(async () => {
-    await catalog.updateItem(id, itemId, { ...(fields(data) as object), isActive: data.has("isActive") } as never);
+    await units.deleteUnit(id, unitId);
     refresh();
-    return "Cambios guardados";
   });
 }
 
-export async function setCostAction(itemId: string, data: FormData) {
+export async function saveSupplyAction(itemId: string | null, data: FormData) {
   const { id } = await requireBusiness();
   return run(async () => {
-    await catalog.setCost(id, itemId, fields(data));
+    const item = await catalog.saveSupply(id, itemId, fields(data));
     refresh();
-    return "Costo actualizado";
+    return { id: item.id, message: "Insumo guardado" };
   });
 }
 
-export async function saveRecipeAction(itemId: string, data: FormData) {
+export async function saveProductAction(itemId: string | null, data: FormData) {
   const { id } = await requireBusiness();
   return run(async () => {
-    const [items, quantities, wastes] = ["itemId", "quantity", "wastePct"].map((k) => data.getAll(k).map(String));
-    await catalog.saveRecipe(id, itemId, {
-      yieldQty: String(data.get("yieldQty")),
-      lines: items.map((line, i) => ({ itemId: line, quantity: quantities[i], wastePct: wastes[i] || "0" })),
-    });
+    const column = (name: string) => data.getAll(name).map(String);
+    const [items, unitIds, quantities, wastes] = ["lineItemId", "lineUnitId", "lineQuantity", "lineWastePct"].map(column);
+    await catalog.saveProduct(id, itemId, {
+      ...(fields(data) as object),
+      chargesIva: data.has("chargesIva"),
+      considersIsr: data.has("considersIsr"),
+      isActive: data.has("isActive"),
+      lines: items.map((line, i) => ({ itemId: line, unitId: unitIds[i], quantity: quantities[i], wastePct: wastes[i] || "0" })),
+    } as never);
     refresh();
-    return "Receta guardada";
+    redirect("/dashboard/productos");
+  });
+}
+
+export async function moveToSuppliesAction(itemId: string) {
+  const { id } = await requireBusiness();
+  return run(async () => {
+    await catalog.moveToSupplies(id, itemId);
+    refresh();
+    redirect("/dashboard/insumos");
+  });
+}
+
+export async function deleteItemAction(itemId: string, back: "insumos" | "productos") {
+  const { id } = await requireBusiness();
+  return run(async () => {
+    await catalog.deleteItem(id, itemId);
+    refresh();
+    redirect(back === "insumos" ? "/dashboard/insumos" : "/dashboard/productos");
+  });
+}
+
+export async function saveTaxesAction(data: FormData) {
+  const { id } = await requireBusiness();
+  return run(async () => {
+    await settings.saveTaxes(id, fields(data));
+    refresh();
+    return "Impuestos guardados";
   });
 }
 

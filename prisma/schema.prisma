@@ -88,23 +88,27 @@ model RateLimit {
 // incluyen en la llave foránea: la base rechaza mezclar datos de dos negocios.
 
 model Business {
-  id               String   @id @default(uuid())
-  ownerId          String   @unique
+  id               String    @id @default(uuid())
+  ownerId          String    @unique
   name             String
-  slug             String   @unique
+  slug             String    @unique
   description      String?
   phone            String?
   address          String?
-  timezone         String   @default("America/Mexico_City")
-  currency         String   @default("MXN")
-  bufferMinutes    Int      @default(0) // margen después de cada cita
-  minNoticeMinutes Int      @default(60) // anticipación mínima de la reserva pública
-  createdAt        DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  timezone         String    @default("America/Mexico_City")
+  currency         String    @default("MXN")
+  bufferMinutes    Int       @default(0) // margen después de cada cita
+  minNoticeMinutes Int       @default(60) // anticipación mínima de la reserva pública
+  ivaPct           Decimal   @default(16) @db.Decimal(5, 2)
+  isrBasis         IsrBasis?
+  isrPct           Decimal   @default(0) @db.Decimal(5, 2)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
   owner       User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   schedules   BusinessSchedule[]
   clients     Client[]
+  units       Unit[]
   items       Item[]
   itemCosts   ItemCost[]
   conversions UnitConversion[]
@@ -118,6 +122,12 @@ model Business {
   movements   StockMovement[]
 
   @@map("businesses")
+}
+
+// Sobre qué se calcula el ISR al sugerir precios. INCOME: lo cobrado sin IVA (RESICO).
+enum IsrBasis {
+  INCOME
+  PROFIT
 }
 
 // Horario en minutos desde medianoche, en la zona horaria del negocio.
@@ -156,6 +166,27 @@ model Client {
 
 // ─── Catálogo: conceptos, costos y recetas ─────────────────────
 
+// Lista cerrada de cada negocio. 1 unidad = factor × su unidad base; sin base, factor es 1.
+model Unit {
+  id         String    @id @default(uuid())
+  businessId String
+  name       String
+  symbol     String
+  baseUnitId String?
+  factor     Decimal   @default(1) @db.Decimal(18, 6)
+  deletedAt  DateTime? @db.Timestamptz(3)
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  base        Unit?        @relation("UnitBase", fields: [baseUnitId, businessId], references: [id, businessId], onDelete: Restrict)
+  derived     Unit[]       @relation("UnitBase")
+  items       Item[]
+  recipeLines RecipeLine[]
+
+  @@unique([id, businessId])
+  @@index([businessId])
+  @@map("units")
+}
+
 enum ItemKind {
   MATERIAL
   LABOR
@@ -166,20 +197,26 @@ enum ItemKind {
 
 // Todo lo que el negocio compra, trabaja o vende.
 model Item {
-  id              String   @id @default(uuid())
+  id              String    @id @default(uuid())
   businessId      String
   kind            ItemKind
   name            String
   description     String?
-  unit            String // unidad base: ml, g, pieza, hora…
-  tracksStock     Boolean  @default(false)
-  price           Decimal? @db.Decimal(14, 2) // precio de venta; null = no se vende
+  unitId          String? // en la que se expresa su costo; null = se cuenta por servicio
+  legacyUnit      String?   @map("unit") // texto libre de la primera versión; ya no se usa
+  tracksStock     Boolean   @default(false)
+  price           Decimal?  @db.Decimal(14, 2) // lo que paga el cliente; null = no se vende
+  marginPct       Decimal?  @db.Decimal(5, 2) // margen deseado sobre el precio sin IVA
+  chargesIva      Boolean   @default(false) // el precio incluye IVA
+  considersIsr    Boolean   @default(false) // el precio sugerido descuenta ISR
   durationMinutes Int? // tiempo de agenda, distinto de las horas-hombre
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  isActive        Boolean   @default(true) // false = pausado: no se vende ni se reserva
+  deletedAt       DateTime? @db.Timestamptz(3) // se conserva porque ventas y citas lo citan
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
   business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  unit        Unit?            @relation(fields: [unitId, businessId], references: [id, businessId], onDelete: Restrict)
   costs       ItemCost[]
   conversions UnitConversion[]
   recipes     Recipe[]
@@ -189,15 +226,17 @@ model Item {
   movements   StockMovement[]
 
   @@unique([id, businessId])
-  @@unique([businessId, name])
+  @@index([businessId])
   @@map("items")
 }
 
-// Historial del costo por unidad base.
+// Historial de costos: se pagó amount por quantity unidades del concepto.
 model ItemCost {
   id            String   @id @default(uuid())
   businessId    String
   itemId        String
+  amount        Decimal? @db.Decimal(14, 2)
+  quantity      Decimal? @db.Decimal(18, 6)
   unitCost      Decimal  @db.Decimal(18, 6)
   effectiveFrom DateTime @default(now()) @db.Timestamptz(3)
 
@@ -208,7 +247,7 @@ model ItemCost {
   @@map("item_costs")
 }
 
-// 1 unidad de compra = factor unidades base (1 frasco = 500 ml).
+// Presentaciones de compra de la primera versión. Ya no se usa: ItemCost guarda la compra.
 model UnitConversion {
   id         String  @id @default(uuid())
   businessId String
@@ -247,12 +286,14 @@ model RecipeLine {
   businessId String
   recipeId   String
   itemId     String
-  quantity   Decimal @db.Decimal(18, 6) // cantidad útil, en unidad base
+  unitId     String? // compatible con la del insumo; null = se cuenta por servicio
+  quantity   Decimal @db.Decimal(18, 6) // cantidad útil, en unitId
   wastePct   Decimal @default(0) @db.Decimal(5, 2) // consumo = cantidad / (1 - merma)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   recipe   Recipe   @relation(fields: [recipeId, businessId], references: [id, businessId], onDelete: Cascade)
   item     Item     @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Restrict)
+  unit     Unit?    @relation(fields: [unitId, businessId], references: [id, businessId], onDelete: Restrict)
 
   @@unique([recipeId, itemId])
   @@index([itemId])
@@ -324,6 +365,7 @@ model SaleLine {
   quantity   Decimal  @db.Decimal(18, 6)
   unitPrice  Decimal  @db.Decimal(14, 2)
   unitCost   Decimal? @db.Decimal(18, 6) // null = faltaba algún costo
+  ivaPct     Decimal  @default(0) @db.Decimal(5, 2) // IVA incluido en unitPrice
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   sale     Sale     @relation(fields: [saleId, businessId], references: [id, businessId], onDelete: Cascade)

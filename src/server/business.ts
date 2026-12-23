@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
-import { UserError } from "@/lib/errors";
+import { isDuplicate, UserError } from "@/lib/errors";
 import { slugify } from "@/lib/format";
-import { clock, optionalEmail, optionalText, requiredText } from "@/lib/schemas";
+import { clock, decimal, optionalEmail, optionalText, requiredText } from "@/lib/schemas";
 import { isTimezone, parseClock } from "@/lib/time";
+import { createInitialUnits } from "./units";
 
 const RESERVED = new Set(["api", "dashboard", "entrar", "registro", "inicio", "recuperar", "restablecer"]);
 
@@ -19,17 +20,21 @@ export async function createBusiness(ownerId: string, input: z.input<typeof busi
     const slug = n === 1 ? base : `${base}-${n}`;
     if (RESERVED.has(slug)) continue;
     try {
-      return await prisma.business.create({
-        data: {
-          ...data,
-          ownerId,
-          slug,
-          // Horario inicial editable: lunes a viernes, de 9 a 18 h.
-          schedules: { create: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, opensAt: 540, closesAt: 1080 })) },
-        },
+      return await prisma.$transaction(async (tx) => {
+        const business = await tx.business.create({
+          data: {
+            ...data,
+            ownerId,
+            slug,
+            // Horario inicial editable: lunes a viernes, de 9 a 18 h.
+            schedules: { create: [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, opensAt: 540, closesAt: 1080 })) },
+          },
+        });
+        await createInitialUnits(tx, business.id);
+        return business;
       });
     } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+      if (!isDuplicate(error)) throw error;
       const own = await prisma.business.findUnique({ where: { ownerId } });
       if (own) return own; // doble envío del formulario
     }
@@ -52,6 +57,18 @@ export const settingsInput = z.object({
 
 export const updateSettings = (businessId: string, input: z.input<typeof settingsInput>) =>
   prisma.business.update({ where: { id: businessId }, data: settingsInput.parse(input) });
+
+export const taxInput = z
+  .object({
+    ivaPct: decimal("la tasa de IVA", { max: 50, places: 2 }),
+    isrBasis: z.enum(["", "INCOME", "PROFIT"], "Selecciona cómo pagas ISR").transform((v) => v || null),
+    isrPct: z.string().nullish().transform((v) => v || "0").pipe(decimal("la tasa de ISR", { max: 60, places: 2 })),
+  })
+  .refine((v) => !v.isrBasis || Number(v.isrPct) > 0, "Escribe tu tasa de ISR");
+
+/** Solo afecta los precios sugeridos y las ventas nuevas. */
+export const saveTaxes = (businessId: string, input: z.input<typeof taxInput>) =>
+  prisma.business.update({ where: { id: businessId }, data: taxInput.parse(input) });
 
 export const scheduleInput = z.array(
   z
@@ -98,8 +115,7 @@ export async function saveClient(businessId: string, clientId: string | null, in
     const { count } = await prisma.client.updateMany({ where: { id: clientId, businessId }, data });
     if (!count) throw new UserError("No encontramos ese cliente");
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-      throw new UserError("Ya tienes un cliente con ese correo");
+    if (isDuplicate(error)) throw new UserError("Ya tienes un cliente con ese correo");
     throw error;
   }
 }

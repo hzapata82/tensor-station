@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Calendar, LayoutDashboard, LogOut, Menu, Settings, Tags, Users, X } from "lucide-react";
+import { BarChart3, Calendar, LayoutDashboard, LogOut, Menu, Package, Settings, Tags, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,7 +9,8 @@ import { authClient } from "@/lib/auth-client";
 const navItems = [
   { href: "/dashboard", label: "Panel principal", icon: LayoutDashboard },
   { href: "/dashboard/agenda", label: "Agenda", icon: Calendar },
-  { href: "/dashboard/catalogo", label: "Catálogo y recetas", icon: Tags },
+  { href: "/dashboard/insumos", label: "Insumos", icon: Package },
+  { href: "/dashboard/productos", label: "Productos y servicios", icon: Tags },
   { href: "/dashboard/clientes", label: "Clientes", icon: Users },
   { href: "/dashboard/finanzas", label: "Finanzas", icon: BarChart3 },
   { href: "/dashboard/ajustes", label: "Ajustes", icon: Settings },

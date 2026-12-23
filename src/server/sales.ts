@@ -21,6 +21,7 @@ export async function recordSale(tx: Prisma.TransactionClient, businessId: strin
   const total = sale.unitPrice.times(sale.quantity).toDecimalPlaces(2);
   if (total.lt(sale.paid)) throw new UserError("El cobro no puede ser mayor que el total");
   const costs = await loadCosts(tx, businessId);
+  const { chargesIva, business } = await tx.item.findFirstOrThrow({ where: { id: sale.itemId, businessId }, select: { chargesIva: true, business: { select: { ivaPct: true } } } });
   const created = await tx.sale.create({ data: { businessId, clientId: sale.clientId, bookingId: sale.bookingId } });
   await tx.saleLine.create({
     data: {
@@ -30,6 +31,7 @@ export async function recordSale(tx: Prisma.TransactionClient, businessId: strin
       quantity: sale.quantity,
       unitPrice: sale.unitPrice,
       unitCost: costs.get(sale.itemId) ?? null,
+      ivaPct: chargesIva ? business.ivaPct : 0,
     },
   });
   if (Number(sale.paid) > 0)
@@ -49,7 +51,7 @@ export const saleInput = z.object({
 export async function createSale(businessId: string, input: z.input<typeof saleInput>) {
   const data = saleInput.parse(input);
   return prisma.$transaction(async (tx) => {
-    const item = await tx.item.findFirst({ where: { id: data.itemId, businessId, isActive: true } });
+    const item = await tx.item.findFirst({ where: { id: data.itemId, businessId, isActive: true, deletedAt: null, kind: { in: ["PRODUCT", "SERVICE"] } } });
     if (!item?.price) throw new UserError("Ese concepto no está a la venta");
     if (data.clientId && !(await tx.client.findFirst({ where: { id: data.clientId, businessId } })))
       throw new UserError("No encontramos ese cliente");
@@ -94,7 +96,7 @@ export async function createExpense(business: { id: string; timezone: string }, 
 }
 
 /**
- * Dos lecturas del mismo periodo. Utilidad: ventas, menos costo de receta, menos gastos
+ * Dos lecturas del mismo periodo. Utilidad: ventas sin IVA, menos costo de receta, menos gastos
  * fijos. Caja: cobros menos todo lo pagado. No se mezclan, para no restar un insumo al
  * comprarlo y otra vez al usarlo.
  */
@@ -113,11 +115,13 @@ export async function getReport(businessId: string, range: { gte: Date; lt: Date
   const zero = new Prisma.Decimal(0);
   const byItem = new Map<string, { name: string; quantity: Prisma.Decimal; revenue: Prisma.Decimal }>();
   let revenue = zero;
+  let iva = zero;
   let recipeCost = zero;
   let missingCost = 0;
   for (const line of sales.flatMap((s) => s.lines)) {
     const amount = line.unitPrice.times(line.quantity).toDecimalPlaces(2);
     revenue = revenue.plus(amount);
+    iva = iva.plus(amount.minus(amount.div(line.ivaPct.div(100).plus(1))).toDecimalPlaces(2));
     if (line.unitCost) recipeCost = recipeCost.plus(line.unitCost.times(line.quantity));
     else missingCost++;
     const entry = byItem.get(line.itemId) ?? { name: line.item.name, quantity: zero, revenue: zero };
@@ -129,10 +133,11 @@ export async function getReport(businessId: string, range: { gte: Date; lt: Date
   const cashOut = sum(expenses);
   return {
     revenue,
+    iva,
     recipeCost,
     missingCost,
     fixed,
-    profit: revenue.minus(recipeCost).minus(fixed),
+    profit: revenue.minus(iva).minus(recipeCost).minus(fixed),
     cashIn,
     cashOut,
     cash: cashIn.minus(cashOut),

@@ -1,7 +1,10 @@
-export const kindLabel = {
+export const supplyKinds = {
+  MATERIAL: "Material",
+  LABOR: "Mano de obra",
+  EQUIPMENT: "Equipo",
+} as const;
+
+export const productKinds = {
   SERVICE: "Servicio",
   PRODUCT: "Producto",
-  MATERIAL: "Material o consumible",
-  LABOR: "Hora-hombre",
-  EQUIPMENT: "Uso de equipo",
 } as const;

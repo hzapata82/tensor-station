@@ -4,9 +4,10 @@ import { UserError } from "@/lib/errors";
 import { addDays, dayRange, localDate } from "@/lib/time";
 import { bookAsOwner, bookPublic, closeBooking, completeBooking } from "@/server/booking";
 import { saveClient } from "@/server/business";
-import { saveRecipe, setCost, updateItem } from "@/server/catalog";
+import { deleteItem, moveToSupplies, saveProduct, saveSupply } from "@/server/catalog";
 import { addPayment, createSale, getReport } from "@/server/sales";
-import { input, newBusiness, sellable } from "../helpers";
+import { deleteUnit, saveUnit } from "@/server/units";
+import { input, newBusiness, product, sellable, unit } from "../helpers";
 
 const today = localDate(new Date(), "America/Mexico_City");
 const slot = { date: addDays(today, 5), time: "10:00" };
@@ -27,10 +28,14 @@ beforeAll(async () => {
 
 describe("un negocio no puede usar ni cambiar datos de otro", () => {
   const attempts: [string, () => Promise<unknown>][] = [
-    ["editar un concepto", () => updateItem(mine.id, service, { kind: "PRODUCT", name: "Robado", unit: "pieza", price: "1", durationMinutes: "", isActive: true })],
-    ["cambiar un costo", () => setCost(mine.id, material, { amount: "9" })],
-    ["usar su insumo en una receta", () => saveRecipe(mine.id, myService, { yieldQty: "1", lines: [{ itemId: material, quantity: "1", wastePct: "0" }] })],
-    ["reemplazar su receta", () => saveRecipe(mine.id, service, { yieldQty: "1", lines: [] })],
+    ["editar un concepto", async () => saveProduct(mine.id, service, product({ name: "Robado", unitId: await unit(mine.id, "pza") }))],
+    ["cambiar un costo", async () => saveSupply(mine.id, material, { kind: "MATERIAL", name: "Robado", unitId: await unit(mine.id, "g"), amount: "9", quantity: "1" })],
+    ["usar su insumo en una receta", async () => saveProduct(mine.id, null, product({ name: "X", unitId: await unit(mine.id, "pza"), lines: [{ itemId: material, unitId: await unit(mine.id, "g"), quantity: "1", wastePct: "0" }] }))],
+    ["usar su unidad", async () => saveSupply(mine.id, null, { kind: "MATERIAL", name: "Y", unitId: await unit(theirs.id, "g"), amount: "9", quantity: "1" })],
+    ["borrar su insumo", () => deleteItem(mine.id, material)],
+    ["mover su servicio", () => moveToSupplies(mine.id, service)],
+    ["editar su unidad", async () => saveUnit(mine.id, await unit(theirs.id, "g"), { name: "Robada", symbol: "r" })],
+    ["borrar su unidad", async () => deleteUnit(mine.id, await unit(theirs.id, "L"))],
     ["editar un cliente", () => saveClient(mine.id, clientId, { name: "Robado" })],
     ["agendar con su cliente", () => bookAsOwner(mine, { ...slot, itemId: myService, clientId })],
     ["agendar su servicio", () => bookAsOwner(mine, { ...slot, itemId: service, name: "Yo" })],
