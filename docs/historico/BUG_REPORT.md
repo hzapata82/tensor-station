@@ -1,3 +1,5 @@
+> **Documento histórico.** Describe el prototipo anterior, no el producto actual. Lo vigente está en el [README](../../README.md) y en [arquitectura.md](../arquitectura.md).
+
 # Bug Report - Tensor Station
 
 ## Información del Reporte

@@ -1,12 +1,16 @@
 # Tensor Station
 
-Agenda, clientes, costos y finanzas para profesionales independientes.
+Agenda, clientes, costos y finanzas para profesionales independientes. En línea: https://tensor-station.vercel.app
+
+El modelo de datos, los cálculos y las decisiones técnicas están en [docs/arquitectura.md](docs/arquitectura.md).
 
 - **Reservas:** cada negocio tiene un enlace público (`/mi-negocio/reserva`) que ofrece solo horas libres.
 - **Insumos:** materiales, horas-hombre y equipo, siempre con su costo tal como se paga ($500 por 25 kg).
 - **Productos y servicios:** en una sola pantalla, lo que se vende, su receta (insumos con cantidades y merma, u otras recetas) y su precio. El precio se sugiere por margen, con IVA e ISR opcionales.
 - **Unidades:** una lista por negocio con equivalencias; se puede comprar en kilogramos y usar en gramos.
-- **Ventas y finanzas:** terminar una cita registra su venta con precio y costo congelados. La utilidad y la caja se reportan por separado.
+- **Agenda y clientes:** citas de la semana, propias o reservadas en línea, y el historial de cada cliente.
+- **Ventas y finanzas:** terminar una cita registra su venta con precio, costo e IVA congelados. La utilidad y la caja se reportan por separado, y el IVA no cuenta como ganancia.
+- **Ajustes:** datos del negocio, horario, tasas de IVA e ISR y contraseña.
 
 Todavía no incluye control de existencias, pagos en línea, WhatsApp ni asistente de IA.
 
@@ -26,15 +30,19 @@ npm run dev
 | --- | --- |
 | `npm run lint` y `npm run typecheck` | Revisan estilo y tipos |
 | `npm test` | Pruebas de negocio contra la base `TEST_DATABASE_URL` |
-| `npm run build && npm run test:e2e` | Recorrido completo en el navegador |
+| `npm run build && npm run test:e2e` | Recorrido completo en el navegador. La primera vez ejecuta `npx playwright install chromium` |
 | `npm run db:migrate` | Crea una migración después de cambiar `prisma/schema.prisma` |
 
 ## Organización
 
 - `prisma/`: esquema y migraciones. Las reglas que Prisma no expresa, como impedir citas traslapadas, están en SQL dentro de la migración.
 - `src/server/`: reglas del negocio. Todas las funciones reciben el negocio y validan sus datos.
+- `src/lib/`: sesión, conexión a la base y utilidades de fechas, unidades y precios.
+- `src/components/`: formularios y piezas compartidas de la interfaz.
 - `src/app/`: páginas y acciones. Las privadas empiezan con `requireBusiness()`, que obtiene el negocio de la sesión.
-- `docs/historico/`: documentos del prototipo anterior. Ya no describen el producto.
+- `tests/`: pruebas de negocio contra una base real y recorridos en el navegador.
+- `docs/arquitectura.md`: cómo funciona por dentro.
+- `docs/historico/`: documentos y bocetos del prototipo anterior. Ya no describen el producto.
 
 ### Reglas que no hay que romper
 
@@ -42,6 +50,7 @@ npm run dev
 2. Toda relación entre tablas del negocio incluye `businessId` en su llave foránea.
 3. Un costo faltante es `null`, nunca cero.
 4. Las fechas se guardan en UTC y se calculan en la zona horaria del negocio (`src/lib/time.ts`).
+5. Un cambio que altera lo que hace el producto, su modelo de datos o su configuración actualiza este README y `docs/arquitectura.md` en el mismo pull request.
 
 ## Producción
 

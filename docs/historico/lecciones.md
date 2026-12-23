@@ -1,3 +1,5 @@
+> **Documento histórico.** Describe el prototipo anterior, no el producto actual. Lo vigente está en el [README](../../README.md) y en [arquitectura.md](../arquitectura.md).
+
 # Lecciones Aprendidas - Tensor Station
 
 ## 📅 Actualización: 2026-04-09
