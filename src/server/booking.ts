@@ -2,9 +2,9 @@ import { z } from "zod";
 import type { Business, Item } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/errors";
-import { clock, id, isoDate, optionalEmail, optionalText, paymentMethod, optional, money, requiredText } from "@/lib/schemas";
+import { clock, id, isoDate, minutes, optional, optionalEmail, optionalText, requiredText } from "@/lib/schemas";
 import { addDays, dayRange, formatClock, localDate, parseClock, toInstant, weekday } from "@/lib/time";
-import { recordSale } from "./sales";
+import { resolveClient } from "./business";
 
 const STEP_MINUTES = 30;
 const MAX_DAYS_AHEAD = 90;
@@ -51,22 +51,39 @@ export async function availableSlots(business: Business, durationMinutes: number
   return slots;
 }
 
-const slotInput = { itemId: id, date: isoDate, time: clock, notes: optionalText };
+const slotInput = { date: isoDate, time: clock, notes: optionalText };
 
 export const publicBookingInput = z.object({
   ...slotInput,
+  itemId: id,
   name: requiredText("tu nombre"),
   email: z.string("Falta tu correo").trim().toLowerCase().pipe(z.email("El correo no es válido")),
   phone: requiredText("tu teléfono", 30),
 });
 
 export const ownerBookingInput = z
-  .object({ ...slotInput, clientId: optional(id), name: optionalText, email: optionalEmail, phone: optionalText })
+  .object({
+    ...slotInput,
+    itemId: optional(id),
+    subject: optional(requiredText("el asunto")),
+    durationMinutes: optional(minutes("la duración", 5, 720)),
+    clientId: optional(id),
+    name: optionalText,
+    email: optionalEmail,
+    phone: optionalText,
+  })
+  .refine((v) => v.itemId || v.subject, "Elige un servicio o escribe el asunto de la cita")
+  .refine((v) => v.itemId || v.durationMinutes, "Escribe cuánto dura la cita")
   .refine((v) => v.clientId || v.name, "Elige un cliente o escribe el nombre de uno nuevo");
 
-async function insertBooking(business: Business, item: Bookable, clientId: string, slot: { date: string; time: string; notes: string | null }) {
+/** Lo que ocupa la agenda: un servicio, o un asunto que no se cobra por sí mismo. */
+type Topic = { itemId: string; durationMinutes: number; price: Bookable["price"] } | { subject: string; durationMinutes: number };
+
+const topicOf = ({ id: itemId, durationMinutes, price }: Bookable): Topic => ({ itemId, durationMinutes, price });
+
+async function insertBooking(business: Business, { durationMinutes, ...topic }: Topic, clientId: string, slot: { date: string; time: string; notes: string | null }) {
   const startsAt = toInstant(slot.date, parseClock(slot.time), business.timezone);
-  const endsAt = new Date(startsAt.getTime() + item.durationMinutes * MINUTE);
+  const endsAt = new Date(startsAt.getTime() + durationMinutes * MINUTE);
   try {
     return await prisma.$transaction(async (tx) => {
       // Una a la vez por negocio: si no, varias inserciones traslapadas se esperan entre sí y la base las aborta.
@@ -75,14 +92,13 @@ async function insertBooking(business: Business, item: Bookable, clientId: strin
         data: {
           businessId: business.id,
           clientId,
-          itemId: item.id,
+          ...topic,
           startsAt,
           endsAt,
           blockedUntil: new Date(endsAt.getTime() + business.bufferMinutes * MINUTE),
-          price: item.price,
           notes: slot.notes,
         },
-        include: { client: true, item: true },
+        include: { client: true },
       });
     });
   } catch (error) {
@@ -107,45 +123,19 @@ export async function bookPublic(business: Business, input: z.input<typeof publi
   });
   const open = await prisma.booking.count({ where: { businessId: business.id, clientId: client.id, status: "CONFIRMED", startsAt: { gt: new Date() } } });
   if (open >= MAX_OPEN_BOOKINGS) throw new UserError("Ya tienes varias citas pendientes. Comunícate con el negocio para agendar otra");
-  return insertBooking(business, item, client.id, data);
+  return { ...(await insertBooking(business, topicOf(item), client.id, data)), item };
 }
 
 /** Cita creada por el dueño: puede salirse del horario de atención, pero no traslaparse. */
 export async function bookAsOwner(business: Business, input: z.input<typeof ownerBookingInput>) {
   const data = ownerBookingInput.parse(input);
-  const item = await getBookable(business.id, data.itemId);
-  let client = data.clientId
-    ? await prisma.client.findFirst({ where: { id: data.clientId, businessId: business.id } })
-    : data.email
-      ? await prisma.client.findUnique({ where: { businessId_email: { businessId: business.id, email: data.email } } })
-      : null;
-  if (data.clientId && !client) throw new UserError("No encontramos ese cliente");
-  client ??= await prisma.client.create({ data: { businessId: business.id, name: data.name!, email: data.email, phone: data.phone } });
-  return insertBooking(business, item, client.id, data);
+  const topic = data.itemId ? topicOf(await getBookable(business.id, data.itemId)) : { subject: data.subject!, durationMinutes: data.durationMinutes! };
+  const client = await resolveClient(prisma, business.id, data);
+  return insertBooking(business, topic, client!.id, data);
 }
 
-export async function closeBooking(businessId: string, bookingId: string, status: "CANCELLED" | "NO_SHOW") {
+/** Cierra una cita pendiente. Terminarla no registra una venta: eso se decide aparte. */
+export async function closeBooking(businessId: string, bookingId: string, status: "COMPLETED" | "CANCELLED" | "NO_SHOW") {
   const { count } = await prisma.booking.updateMany({ where: { id: bookingId, businessId, status: "CONFIRMED" }, data: { status } });
   if (!count) throw new UserError("Esa cita ya no está pendiente");
-}
-
-export const completeInput = z.object({ paid: money("el monto cobrado"), method: paymentMethod });
-
-/** Termina la cita y registra su venta y su cobro en una sola operación. */
-export async function completeBooking(businessId: string, bookingId: string, input: z.input<typeof completeInput>) {
-  const { paid, method } = completeInput.parse(input);
-  return prisma.$transaction(async (tx) => {
-    const { count } = await tx.booking.updateMany({ where: { id: bookingId, businessId, status: "CONFIRMED" }, data: { status: "COMPLETED" } });
-    if (!count) throw new UserError("Esa cita ya no está pendiente");
-    const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
-    return recordSale(tx, businessId, {
-      clientId: booking.clientId,
-      bookingId,
-      itemId: booking.itemId,
-      quantity: "1",
-      unitPrice: booking.price,
-      paid,
-      method,
-    });
-  });
 }

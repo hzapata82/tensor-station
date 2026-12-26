@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { addDays, localDate } from "@/lib/time";
-import { availableSlots, bookAsOwner, bookPublic, closeBooking, completeBooking } from "@/server/booking";
+import { availableSlots, bookAsOwner, bookPublic, closeBooking } from "@/server/booking";
 import { newBusiness, sellable } from "../helpers";
 
 const day = addDays(localDate(new Date(), "America/Mexico_City"), 10);
@@ -87,7 +87,7 @@ describe("reservas", () => {
     const booking = await bookPublic(b, { ...person(), itemId: item, date: day, time: "10:00" });
     await closeBooking(b.id, booking.id, "CANCELLED");
     await bookPublic(b, { ...person(2), itemId: item, date: day, time: "10:00" });
-    await expect(completeBooking(b.id, booking.id, { paid: "0", method: "CASH" })).rejects.toThrow("pendiente");
+    await expect(closeBooking(b.id, booking.id, "COMPLETED")).rejects.toThrow("pendiente");
   });
 
   it("el dueño puede agendar fuera de horario, pero no encima de otra cita", async () => {
@@ -96,5 +96,24 @@ describe("reservas", () => {
     const slot = { itemId: item, date: day, time: "20:00", name: "Nueva" };
     await bookAsOwner(b, slot);
     await expect(bookAsOwner(b, { ...slot, time: "20:15" })).rejects.toThrow("ocupado");
+  });
+});
+
+describe("citas que no son ventas", () => {
+  it("se puede agendar un asunto sin servicio, y terminarlo no registra una venta", async () => {
+    const b = await newBusiness();
+    const slot = { date: day, time: "10:00", name: "Ana" };
+    await expect(bookAsOwner(b, slot)).rejects.toThrow("asunto");
+    const visit = await bookAsOwner(b, { ...slot, subject: "Visita para cotizar", durationMinutes: "90" });
+    expect(visit.endsAt.getTime() - visit.startsAt.getTime()).toBe(90 * 60_000);
+    expect(await availableSlots(b, 30, day)).not.toContain("11:00");
+    await closeBooking(b.id, visit.id, "COMPLETED");
+    expect(await prisma.sale.count({ where: { businessId: b.id } })).toBe(0);
+  });
+
+  it("un servicio sin duración se vende, pero no se reserva", async () => {
+    const b = await newBusiness();
+    const flete = await sellable(b.id, "SERVICE", "Flete", "300");
+    await expect(bookPublic(b, { ...person(), itemId: flete, date: day, time: "10:00" })).rejects.toThrow("no está disponible");
   });
 });

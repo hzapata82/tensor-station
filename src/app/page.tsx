@@ -4,8 +4,8 @@ import Link from "next/link";
 const features = [
   { icon: Calendar, title: "Agenda y reservas", desc: "Comparte tu enlace. Tus clientes ven solo tus horas libres y eligen la suya." },
   { icon: Tags, title: "Costo real de lo que vendes", desc: "Arma cada producto o servicio con sus materiales y horas de trabajo, incluida la merma." },
-  { icon: Users, title: "Clientes", desc: "Datos, notas e historial de citas y compras en un solo lugar." },
-  { icon: BarChart3, title: "Utilidad y caja", desc: "Cada cita terminada se registra como venta. Mira cuánto ganas y cuánto dinero entró." },
+  { icon: Users, title: "Clientes", desc: "Datos, notas y todo lo que te ha comprado cada uno, en un solo lugar." },
+  { icon: BarChart3, title: "Ventas, utilidad y caja", desc: "Abre cualquier venta y mira qué costó y cuánto te dejó. Compara lo que ganas con el dinero que entra." },
 ];
 
 export default function LandingPage() {

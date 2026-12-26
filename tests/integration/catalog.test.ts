@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { addDays, localDate } from "@/lib/time";
-import { bookPublic, completeBooking } from "@/server/booking";
+import { bookPublic } from "@/server/booking";
 import { deleteItem, moveToSupplies, saveProduct, saveSupply } from "@/server/catalog";
-import { createSale } from "@/server/sales";
 import { deleteUnit, listUnits, saveUnit } from "@/server/units";
-import { costOf, input, newBusiness, product, recipe, sellable, unit } from "../helpers";
+import { costOf, input, newBusiness, product, recipe, sell, sellable, unit } from "../helpers";
 
 describe("unidades", () => {
   it("un negocio nuevo trae las comunes, y una unidad propia puede partir de otra derivada", async () => {
@@ -105,7 +104,7 @@ describe("borrar y mover", () => {
     await deleteItem(b, facial);
     await deleteItem(b, crema);
     await input(b, "MATERIAL", "Crema", "ml", "3");
-    await expect(createSale(b, { itemId: facial, quantity: "1", method: "CASH" })).rejects.toThrow("no está a la venta");
+    await expect(sell({ id: b, timezone: "UTC" }, facial)).rejects.toThrow("ya no está a la venta");
   });
 
   it("una cita pendiente de un servicio borrado todavía se puede cobrar con su costo", async () => {
@@ -116,7 +115,7 @@ describe("borrar y mover", () => {
     const date = addDays(localDate(new Date(), b.timezone), 5);
     const booking = await bookPublic(b, { itemId: facial, date, time: "10:00", name: "Ana", email: "ana@prueba.test", phone: "1" });
     await deleteItem(b.id, facial);
-    await completeBooking(b.id, booking.id, { paid: "600", method: "CASH" });
+    await sell(b, facial, "1", { bookingId: booking.id });
     expect(Number((await prisma.saleLine.findFirstOrThrow({ where: { businessId: b.id } })).unitCost)).toBe(10);
   });
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { run } from "@/lib/actions";
+import { UserError } from "@/lib/errors";
 import { requireBusiness } from "@/lib/session";
 import * as booking from "@/server/booking";
 import * as settings from "@/server/business";
@@ -105,28 +106,60 @@ export async function createBookingAction(data: FormData) {
   });
 }
 
-export async function closeBookingAction(bookingId: string, status: "CANCELLED" | "NO_SHOW") {
+export async function closeBookingAction(bookingId: string, status: "COMPLETED" | "CANCELLED" | "NO_SHOW") {
   const { id } = await requireBusiness();
   return run(async () => {
-    await booking.closeBooking(id, bookingId, status === "NO_SHOW" ? "NO_SHOW" : "CANCELLED");
-    refresh();
-  });
-}
-
-export async function completeBookingAction(bookingId: string, data: FormData) {
-  const { id } = await requireBusiness();
-  return run(async () => {
-    await booking.completeBooking(id, bookingId, fields(data));
+    if (!["COMPLETED", "CANCELLED", "NO_SHOW"].includes(status)) throw new UserError("Elige cómo terminó la cita");
+    await booking.closeBooking(id, bookingId, status);
     refresh();
   });
 }
 
 export async function createSaleAction(data: FormData) {
+  const business = await requireBusiness();
+  return run(async () => {
+    const column = (name: string) => data.getAll(name).map(String);
+    const [items, quantities, prices] = ["lineItemId", "lineQuantity", "linePrice"].map(column);
+    const payment = data.get("payment");
+    const sale = await sales.createSale(business, {
+      ...(fields(data) as object),
+      paid: payment === "NONE" ? "0" : payment === "PART" ? String(data.get("paid") || "0") : null,
+      lines: items.map((itemId, i) => ({ itemId, quantity: quantities[i], unitPrice: prices[i] })),
+    } as never);
+    refresh();
+    redirect(`/dashboard/ventas/${sale.id}`);
+  });
+}
+
+export async function cancelSaleAction(saleId: string) {
   const { id } = await requireBusiness();
   return run(async () => {
-    await sales.createSale(id, fields(data));
+    await sales.cancelSale(id, saleId);
     refresh();
-    return "Venta registrada";
+  });
+}
+
+export async function fillMissingCostsAction(saleId: string) {
+  const { id } = await requireBusiness();
+  return run(async () => {
+    await sales.fillMissingCosts(id, saleId);
+    refresh();
+  });
+}
+
+export async function addSaleExpenseAction(saleId: string, data: FormData) {
+  const { id } = await requireBusiness();
+  return run(async () => {
+    await sales.addSaleExpense(id, saleId, fields(data));
+    refresh();
+  });
+}
+
+export async function deleteSaleExpenseAction(saleId: string, expenseId: string) {
+  const { id } = await requireBusiness();
+  return run(async () => {
+    await sales.deleteSaleExpense(id, saleId, expenseId);
+    refresh();
   });
 }
 

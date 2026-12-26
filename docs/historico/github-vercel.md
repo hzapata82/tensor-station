@@ -1,3 +1,5 @@
+> **Documento histórico.** Describe el prototipo anterior, no el producto actual. Lo vigente está en el [README](../../README.md) y en [arquitectura.md](../arquitectura.md).
+
 # 🚀 Guía Maestra de Despliegue: GitHub + Vercel (IA-to-IA Guide)
 
 Este documento detalla el procedimiento técnico exacto utilizado por agentes de IA para realizar despliegues en el proyecto **CDO Portal**, optimizado para evitar cargos por colaboración en cuentas gratuitas de Vercel y garantizar que los despliegues se realicen a nombre del propietario.

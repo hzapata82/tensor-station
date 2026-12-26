@@ -106,6 +106,18 @@ export async function saveSchedule(businessId: string, input: z.input<typeof sch
   ]);
 }
 
+/** Cliente elegido de la lista, encontrado por correo o nuevo. Es null si no se indicó ninguno. */
+export async function resolveClient(tx: Prisma.TransactionClient, businessId: string, data: { clientId: string | null; name: string | null; email?: string | null; phone: string | null }) {
+  if (data.clientId) {
+    const client = await tx.client.findFirst({ where: { id: data.clientId, businessId } });
+    if (!client) throw new UserError("No encontramos ese cliente");
+    return client;
+  }
+  const known = data.email ? await tx.client.findUnique({ where: { businessId_email: { businessId, email: data.email } } }) : null;
+  if (known || !data.name) return known;
+  return tx.client.create({ data: { businessId, name: data.name, email: data.email, phone: data.phone } });
+}
+
 export const clientInput = z.object({ name: requiredText("el nombre"), email: optionalEmail, phone: optionalText, notes: optionalText });
 
 export async function saveClient(businessId: string, clientId: string | null, input: z.input<typeof clientInput>) {

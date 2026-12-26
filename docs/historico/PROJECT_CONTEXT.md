@@ -1,3 +1,5 @@
+> **Documento histórico.** Describe el prototipo anterior, no el producto actual. Lo vigente está en el [README](../../README.md) y en [arquitectura.md](../arquitectura.md).
+
 # 🛰️ Tensor Station — Project Context & Memory
 
 Este documento centraliza todo el contexto, decisiones técnicas, estado actual y hoja de ruta de **Tensor Station**, una plataforma SaaS premium para la gestión de consultorios independientes.

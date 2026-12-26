@@ -71,6 +71,7 @@ export default function ProductEditor({ units, ingredients, taxes, currency, pro
   const [considersIsr, setConsidersIsr] = useState(product?.considersIsr ?? false);
   // Mientras no se escriba un precio, sigue al sugerido.
   const [typedPrice, setTypedPrice] = useState<string | null>(product?.price || null);
+  const [byAppointment, setByAppointment] = useState(Boolean(product?.durationMinutes));
   const [editingTaxes, setEditingTaxes] = useState(false);
 
   const isService = kind === "SERVICE";
@@ -111,14 +112,16 @@ export default function ProductEditor({ units, ingredients, taxes, currency, pro
               <Choice label="Tipo" name="kind" value={kind} onChange={setKind} options={productKinds} />
               <Field label="Nombre" name="name" defaultValue={product?.name} placeholder={isService ? "Limpieza facial" : "Pan de caja"} required maxLength={120} />
               <div className="fields">
-                {isService ? (
-                  <Field label="Duración (minutos)" name="durationMinutes" type="number" min="5" max="720" defaultValue={product?.durationMinutes} hint="Lo que ocupa en tu agenda" required />
-                ) : (
-                  <UnitSelect units={units} value={unitId} onChange={setUnitId} label="Se vende por" />
-                )}
+                {!isService && <UnitSelect units={units} value={unitId} onChange={setUnitId} label="Se vende por" />}
                 <Field label="Descripción (opcional)" name="description" defaultValue={product?.description} maxLength={2000} />
               </div>
-              <label className="row"><input type="checkbox" name="isActive" defaultChecked={product?.isActive ?? true} /> {isService ? "Disponible para reservar" : "Disponible para vender"}</label>
+              <div style={{ display: "grid", gap: 10 }}>
+                <label className="row"><input type="checkbox" name="isActive" defaultChecked={product?.isActive ?? true} /> Disponible para vender</label>
+                {isService && <label className="row"><input type="checkbox" checked={byAppointment} onChange={(e) => setByAppointment(e.target.checked)} /> Se reserva con cita</label>}
+                {isService && byAppointment && (
+                  <Field label="Duración (minutos)" name="durationMinutes" type="number" min="5" max="720" defaultValue={product?.durationMinutes} hint="Lo que ocupa en tu agenda. El servicio aparecerá en tu página de reservas" required />
+                )}
+              </div>
             </section>
 
             <section className="card panel">

@@ -2,18 +2,18 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/errors";
 import { addDays, dayRange, localDate } from "@/lib/time";
-import { bookAsOwner, bookPublic, closeBooking, completeBooking } from "@/server/booking";
+import { bookAsOwner, bookPublic, closeBooking } from "@/server/booking";
 import { saveClient } from "@/server/business";
 import { deleteItem, moveToSupplies, saveProduct, saveSupply } from "@/server/catalog";
-import { addPayment, createSale, getReport } from "@/server/sales";
+import { addPayment, addSaleExpense, cancelSale, deleteSaleExpense, fillMissingCosts, getReport, getSale, listSales } from "@/server/sales";
 import { deleteUnit, saveUnit } from "@/server/units";
-import { input, newBusiness, product, sellable, unit } from "../helpers";
+import { input, newBusiness, product, sell, sellable, unit } from "../helpers";
 
 const today = localDate(new Date(), "America/Mexico_City");
 const slot = { date: addDays(today, 5), time: "10:00" };
 let mine: Awaited<ReturnType<typeof newBusiness>>;
 let theirs: typeof mine;
-let service: string, material: string, clientId: string, bookingId: string, saleId: string, myService: string;
+let service: string, material: string, clientId: string, bookingId: string, saleId: string, expenseId: string, myService: string;
 
 beforeAll(async () => {
   mine = await newBusiness("Mío");
@@ -23,7 +23,9 @@ beforeAll(async () => {
   material = await input(theirs.id, "MATERIAL", "Material ajeno", "g", "1");
   const booking = await bookPublic(theirs, { ...slot, itemId: service, name: "Ana", email: "ana@prueba.test", phone: "1" });
   ({ id: bookingId, clientId } = booking);
-  saleId = (await createSale(theirs.id, { itemId: service, quantity: "1", paid: "0", method: "CASH" })).id;
+  saleId = (await sell(theirs, service, "1", { paid: "0" })).id;
+  await addSaleExpense(theirs.id, saleId, { concept: "Envío", amount: "10" });
+  expenseId = (await prisma.expense.findFirstOrThrow({ where: { saleId } })).id;
 });
 
 describe("un negocio no puede usar ni cambiar datos de otro", () => {
@@ -40,10 +42,15 @@ describe("un negocio no puede usar ni cambiar datos de otro", () => {
     ["agendar con su cliente", () => bookAsOwner(mine, { ...slot, itemId: myService, clientId })],
     ["agendar su servicio", () => bookAsOwner(mine, { ...slot, itemId: service, name: "Yo" })],
     ["cancelar una cita", () => closeBooking(mine.id, bookingId, "CANCELLED")],
-    ["completar una cita", () => completeBooking(mine.id, bookingId, { paid: "0", method: "CASH" })],
-    ["vender su servicio", () => createSale(mine.id, { itemId: service, quantity: "1", method: "CASH" })],
-    ["vender a su cliente", () => createSale(mine.id, { itemId: myService, clientId, quantity: "1", method: "CASH" })],
+    ["completar una cita", () => closeBooking(mine.id, bookingId, "COMPLETED")],
+    ["vender su servicio", () => sell(mine, service)],
+    ["vender a su cliente", () => sell(mine, myService, "1", { clientId })],
+    ["vender desde su cita", () => sell(mine, myService, "1", { bookingId })],
     ["cobrar su venta", () => addPayment(mine.id, saleId, { amount: "1", method: "CASH" })],
+    ["cancelar su venta", () => cancelSale(mine.id, saleId)],
+    ["recalcular su venta", () => fillMissingCosts(mine.id, saleId)],
+    ["agregar un gasto a su venta", () => addSaleExpense(mine.id, saleId, { concept: "Envío", amount: "1" })],
+    ["borrar un gasto de su venta", () => deleteSaleExpense(mine.id, saleId, expenseId)],
   ];
   it.each(attempts)("%s", async (_, attempt) => {
     await expect(attempt()).rejects.toBeInstanceOf(UserError);
@@ -54,6 +61,10 @@ describe("un negocio no puede usar ni cambiar datos de otro", () => {
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).status).toBe("CONFIRMED");
     expect((await prisma.client.findUniqueOrThrow({ where: { id: clientId } })).name).toBe("Ana");
     expect(await prisma.payment.count({ where: { saleId } })).toBe(0);
+    expect((await getSale(theirs.id, saleId))!.cancelledAt).toBeNull();
+    expect(await prisma.expense.count({ where: { saleId } })).toBe(1);
+    expect(await getSale(mine.id, saleId)).toBeNull();
+    expect(await listSales(mine.id, {})).toEqual([]);
     expect(Number((await getReport(mine.id, dayRange(today, today, mine.timezone))).revenue)).toBe(0);
   });
 
